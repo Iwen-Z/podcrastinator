@@ -68,6 +68,10 @@ button {
   --status-pending-text: #4B5563;
   --status-processing: #FEF08A;
   --status-processing-text: #854D0E;
+  --status-local: #DBEAFE;
+  --status-local-text: #1E40AF;
+  --status-uploading: #EDE9FE;
+  --status-uploading-text: #5B21B6;
   --status-success: #DCFCE7;
   --status-success-text: #166534;
   --status-error: #FEE2E2;
@@ -246,6 +250,16 @@ body {
   color: var(--status-processing-text);
 }
 
+.badge-local {
+  background: var(--status-local);
+  color: var(--status-local-text);
+}
+
+.badge-uploading {
+  background: var(--status-uploading);
+  color: var(--status-uploading-text);
+}
+
 .badge-success {
   background: var(--status-success);
   color: var(--status-success-text);
@@ -335,6 +349,7 @@ body {
 
 .episode-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
 }
@@ -352,7 +367,21 @@ body {
   padding: var(--sp-16);
   font-size: var(--text-sm);
   border-bottom: 1px solid var(--border-subtle);
-  vertical-align: top;
+  vertical-align: middle;
+}
+
+.episode-table th:nth-child(2) {
+  width: 8rem;
+}
+
+.episode-table th:nth-child(2),
+.episode-row td:nth-child(2) {
+  text-align: center;
+}
+
+.episode-table .actions-heading {
+  width: 15rem;
+  text-align: right;
 }
 
 .episode-table tr:last-child td {
@@ -368,28 +397,80 @@ body {
 .td-title strong {
   display: block;
   font-size: var(--text-md);
-  color: var(--text-main);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
   margin-bottom: 4px;
 }
 
-.td-title small {
+.episode-meta,
+.episode-summary {
   color: var(--text-muted);
-  line-height: 1.4;
-  display: block;
+  font-size: inherit;
 }
 
-.td-badges div {
+.episode-meta {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-8);
-  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-12);
+  font-variant-numeric: tabular-nums;
 }
 
-.td-actions div {
+.episode-meta span,
+.episode-row .btn {
+  white-space: nowrap;
+}
+
+.episode-summary {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.episode-row .badge {
+  font-size: inherit;
+  text-transform: none;
+}
+
+.td-actions > div {
   display: flex;
   gap: var(--sp-8);
   flex-wrap: wrap;
-  justify-content: end;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.episode-error {
+  width: 100%;
+  color: var(--status-error-text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 680px) {
+  .episode-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .episode-table,
+  .episode-table tbody { display: block; }
+
+  .episode-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--sp-12);
+    padding: var(--sp-16);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .episode-row:last-child { border-bottom: none; }
+  .episode-row td { padding: 0; border: none; }
+  .episode-row .td-title { grid-column: 1 / -1; }
+  .episode-row .td-actions { min-width: 0; }
 }
 
 /* Forms */
