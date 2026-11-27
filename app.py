@@ -14,6 +14,8 @@ from config import config
 from core.models import DownloadStatus, PodcastConfig, UploadStatus
 from core.storage import PODCASTS_DIR, StorageManager
 from core.websites import resolve_site, websites
+from radio_france import feed_key as radio_france_feed_key
+from radio_france import router as radio_france_router
 from services.feed_watch import watch
 from services.fetcher import PodcastFetcherService
 from services.site_login import login_window
@@ -45,6 +47,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 app.include_router(website_router)
+app.include_router(radio_france_router)
 
 # 如果本地想存放静态封面可启用这个，不过这次 MVP 暂直接渲染
 try:
@@ -74,7 +77,7 @@ async def index(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="index.html",
-        context={"stats": stats}
+        context={"stats": stats, "radio_france_count": sum(bool(radio_france_feed_key(p.rss_url)) for p in podcasts)}
     )
 
 @app.get("/podcast/{podcast_id}", response_class=HTMLResponse)

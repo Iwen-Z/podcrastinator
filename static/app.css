@@ -159,6 +159,10 @@ body {
   font-size: var(--text-sm);
 }
 
+.network-section { margin-top: var(--sp-24); }
+.network-section h2 { margin-bottom: var(--sp-12); }
+.network-section.page-header { flex-wrap: wrap; gap: var(--sp-12); }
+
 /* Grids */
 .dashboard-grid {
   display: grid;
