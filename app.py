@@ -37,7 +37,7 @@ templates = Jinja2Templates(directory="templates")
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     podcasts = StorageManager.load_all_podcasts()
-    
+
     stats = []
     for p in podcasts:
         eps = StorageManager.get_all_episodes(p.id)
@@ -49,10 +49,10 @@ async def index(request: Request):
             "downloaded": downloaded,
             "uploaded": uploaded
         })
-        
+
     return templates.TemplateResponse(
-        request=request, 
-        name="index.html", 
+        request=request,
+        name="index.html",
         context={"stats": stats}
     )
 
@@ -61,11 +61,11 @@ async def podcast_detail(request: Request, podcast_id: str):
     podcast = StorageManager.get_podcast(podcast_id)
     if not podcast:
         return RedirectResponse("/")
-        
+
     eps = StorageManager.get_all_episodes(podcast_id)
     return templates.TemplateResponse(
-        request=request, 
-        name="podcast.html", 
+        request=request,
+        name="podcast.html",
         context={"podcast": podcast, "episodes": eps}
     )
 
@@ -116,7 +116,7 @@ async def sync_podcast(podcast_id: str):
     if podcast:
         # NOTE: 只要没有 download 那么 parse 非常快，不需要 bg tasks
         PodcastFetcherService.sync_episodes(podcast)
-        
+
     return HTMLResponse(
         "<span class='badge badge-success' style='padding: 4px 8px; font-size: 13px; text-transform: none;'>✅ Synced feed! Refresh page to render.</span>"
     )
@@ -126,18 +126,18 @@ async def trigger_download(podcast_id: str, episode_id: str, background_tasks: B
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
     if not meta:
         return HTMLResponse("无法找到指定元数据", 404)
-        
+
     # 丢后台异步执行，不卡网页 HTTP 请求
     background_tasks.add_task(PodcastFetcherService.download_episode, podcast_id, episode_id)
-    
+
     # 将模型手动标记为 DOWNLOADING，并立即生成局部的 HTML HTMX 片段返回给浏览器顶替旧行
     # 在前端组件里该状态被识别后，会自动按照 hx-trigger 每 2 秒主动问我下面状态 API 轮询！
     meta.download_status = DownloadStatus.DOWNLOADING
     StorageManager.save_episode_metadata(podcast_id, meta)
-    
+
     return templates.TemplateResponse(
-        request=request, 
-        name="components/episode_row.html", 
+        request=request,
+        name="components/episode_row.html",
         context={"podcast": StorageManager.get_podcast(podcast_id), "ep": meta}
     )
 
@@ -146,17 +146,17 @@ async def trigger_upload(podcast_id: str, episode_id: str, background_tasks: Bac
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
     if not meta:
         return HTMLResponse("不可定位模型元数据", 404)
-        
+
     # 将 Playwright 唤起交给 fastapi 核心协程库的纯异步队列中，免得它挂起打断其他按钮响应
     background_tasks.add_task(PodcastUploaderService.upload_episode, podcast_id, episode_id)
-    
+
     meta.upload_status = UploadStatus.UPLOADING
     meta.upload_error = None
     StorageManager.save_episode_metadata(podcast_id, meta)
-    
+
     return templates.TemplateResponse(
-        request=request, 
-        name="components/episode_row.html", 
+        request=request,
+        name="components/episode_row.html",
         context={"podcast": StorageManager.get_podcast(podcast_id), "ep": meta}
     )
 
@@ -166,15 +166,15 @@ async def mark_uploaded(podcast_id: str, episode_id: str, request: Request):
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
     if not meta:
         return HTMLResponse("无法找到指定元数据", 404)
-        
+
     meta.upload_status = UploadStatus.UPLOADED
     meta.uploaded_at = datetime.datetime.now().isoformat()
     meta.upload_error = None
     StorageManager.save_episode_metadata(podcast_id, meta)
-    
+
     return templates.TemplateResponse(
-        request=request, 
-        name="components/episode_row.html", 
+        request=request,
+        name="components/episode_row.html",
         context={"podcast": StorageManager.get_podcast(podcast_id), "ep": meta}
     )
 
@@ -183,8 +183,8 @@ async def mark_uploaded(podcast_id: str, episode_id: str, request: Request):
 async def episode_status(request: Request, podcast_id: str, episode_id: str):
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
     return templates.TemplateResponse(
-        request=request, 
-        name="components/episode_row.html", 
+        request=request,
+        name="components/episode_row.html",
         context={"podcast": StorageManager.get_podcast(podcast_id), "ep": meta}
     )
 

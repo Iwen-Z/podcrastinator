@@ -13,11 +13,11 @@ class PodcastFetcherService:
         """静默向 DB 中批量同步全部未存储过的播客数据（但不真正下载媒体文件）"""
         logger.info(f"Syncing RSS feed from: {podcast.rss_url}")
         feed = feedparser.parse(podcast.rss_url)
-        
+
         if not feed.entries:
             logger.error("No entries found in RSS feed.")
             return []
-            
+
         new_episodes = []
         for entry in feed.entries:
             audio_url = None
@@ -25,24 +25,24 @@ class PodcastFetcherService:
                 if link.get("type", "").startswith("audio/") or link.get("href", "").endswith((".mp3", ".m4a")):
                     audio_url = link.get("href")
                     break
-                    
+
             if not audio_url:
                 continue
 
             # 使用获取到的 RSS 唯一标示（退化到 audio url）
             episode_id = entry.get("id", entry.get("link", audio_url))
-            
+
             # --- 拼装集数信息 SxEx ---
             season_num = entry.get("itunes_season", "")
             episode_num = entry.get("itunes_episode", "")
             original_title = entry.get("title", "未命名播客")
-            
+
             prefix = ""
             if season_num and episode_num:
                 prefix = f"S{season_num}E{episode_num} - "
             elif episode_num:
                 prefix = f"E{episode_num} - "
-                
+
             if prefix and not original_title.startswith(prefix.replace(" -", "")):
                 final_title = f"{prefix}{original_title}"
             else:
@@ -68,10 +68,10 @@ class PodcastFetcherService:
                 cover_url=cover_url,
                 published_at=entry.get("published", "")
             )
-            
+
             StorageManager.save_episode_metadata(podcast.id, episode)
             new_episodes.append(episode)
-            
+
         logger.info(f"为播客 {podcast.title} 获取到 {len(new_episodes)} 条全新入库集数。")
         return new_episodes
 
@@ -99,7 +99,7 @@ class PodcastFetcherService:
                 allow_redirects=True,
             )
             response.raise_for_status()
-            
+
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(path, "wb") as f:
                 for chunk in response.iter_content(chunk_size=1024 * 256):
