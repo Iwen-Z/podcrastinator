@@ -10,11 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # TODO: 换成你的真实构建+测试。按技术栈二选一示例：
-      #   - run: npm ci && npm run build && npm test
-      #   - run: go build ./... && go test ./...
-      - name: build & test
-        run: echo "TODO: 填入真实构建/测试命令"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11.15'
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+      - run: python -m pip install -r requirements-dev.lock
+      - name: Offline regression tests
+        run: python -m pytest -q tests
 
   # ---- 部署占位：技术栈确定后再填，分支↔环境一一对应 ----
   # deploy-staging:   # push 到 develop → 测试环境

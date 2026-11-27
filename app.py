@@ -23,17 +23,22 @@ from services.subtitles import fetch_subtitles
 from services.uploader import PodcastUploaderService
 from website_settings import router as website_router
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # App startup logic: 自动载入旧系统的配置信息
     podcasts = StorageManager.load_all_podcasts()
     if not podcasts and config.podcast_rss_url:
-        StorageManager.save_podcast(PodcastConfig(
+        default_podcast = PodcastConfig(
             id="default_podcast",
             title="主频道同步器 (Default)",
             rss_url=config.podcast_rss_url,
             target_upload_url=config.target_upload_url
-        ))
+        )
+        StorageManager.save_podcast(default_podcast)
+        podcasts = [default_podcast]
+    for podcast in podcasts:
+        StorageManager.recover_interrupted_episodes(podcast.id)
     app.state.feed_snapshots = {}
     checker = asyncio.create_task(watch(app.state.feed_snapshots))
     try:

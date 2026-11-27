@@ -46,6 +46,21 @@ Podcrastinator has evolved into a local Web Console built to track, manage, down
    ```
    Open `http://127.0.0.1:8000` in your browser. Add your first podcast channel, sync the latest feed, and hit "Download" or "Upload" to watch the magic happen!
 
+## Development checks
+
+Use Python 3.11.15 (the CI version). From the repository root:
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.lock
+python -m pytest -q tests
+```
+
+The `test` CI job runs the same pytest command. After dependency installation the suite runs offline: it uses a local RSS fixture, temporary storage and a simulated upload. No Chromium installation, website login or `.env` is needed for tests.
+
+`requirements-dev.in` includes the runtime requirements and test tools. To refresh the pinned development dependencies intentionally, run `uv pip compile --python-version 3.11.15 --universal --no-header --no-annotate --upgrade requirements-dev.in -o requirements-dev.lock` and rerun the suite.
+
 ## 📂 Data Structure
 Locally downloaded episodes are kept meticulously clean:
 ```text
