@@ -132,15 +132,13 @@ async def create_new_podcast(
     return RedirectResponse(f"/podcast/{id}", status_code=303)
 
 @app.post("/api/podcast/{podcast_id}/sync")
-async def sync_podcast(podcast_id: str):
+async def sync_podcast(request: Request, podcast_id: str):
     podcast = StorageManager.get_podcast(podcast_id)
-    if podcast:
-        # NOTE: 只要没有 download 那么 parse 非常快，不需要 bg tasks
-        PodcastFetcherService.sync_episodes(podcast)
-
-    return HTMLResponse(
-        "<span class='badge badge-success' style='padding: 4px 8px; font-size: 13px; text-transform: none;'>✅ Synced feed! Refresh page to render.</span>"
-    )
+    if not podcast:
+        return HTMLResponse(status_code=404)
+    PodcastFetcherService.sync_episodes(podcast)
+    context = episode_context(request, podcast)
+    return templates.TemplateResponse(request, "components/sync_result.html", {**context, "sync_result": True})
 
 @app.post("/api/podcast/{podcast_id}/episodes/{episode_id}/download")
 async def trigger_download(podcast_id: str, episode_id: str, background_tasks: BackgroundTasks, request: Request):

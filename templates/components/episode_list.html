@@ -1,0 +1,25 @@
+<div id="episode-list" class="episode-table-container">
+    <table class="episode-table">
+        <thead>
+            <tr>
+                <th width="40%">Episode Info</th>
+                <th width="15%">Published</th>
+                <th width="15%">Status Tracker</th>
+                <th width="30%" style="text-align: right;">Available Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for ep in episodes %}
+            {% include 'components/episode_row.html' %}
+            {% else %}
+            <tr>
+                <td colspan="4">
+                    <div class="empty-state">
+                        <p>No episodes fetched yet. Hit "Sync Feed" to populate local index.</p>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

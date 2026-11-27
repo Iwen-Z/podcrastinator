@@ -7,7 +7,7 @@
             <h1 style="margin: 0;">{{ podcast.title }}</h1>
             <div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8);">
                 {% include 'components/feed_pending.html' %}
-                <button hx-post="/api/podcast/{{ podcast.id }}/sync" hx-target="#sync-status" class="btn btn-primary">
+                <button hx-post="/api/podcast/{{ podcast.id }}/sync" hx-target="#episode-list" hx-swap="outerHTML" hx-disabled-elt="this" class="btn btn-primary">
                     Sync Feed
                 </button>
                 <a href="/podcast/{{ podcast.id }}/edit" class="btn btn-ghost"
@@ -15,32 +15,9 @@
             </div>
         </div>
         <p>{{ podcast.desc }}</p>
+        <div id="sync-status" role="status"></div>
     </div>
 </div>
 
-<div class="episode-table-container">
-    <table class="episode-table">
-        <thead>
-            <tr>
-                <th width="40%">Episode Info</th>
-                <th width="15%">Published</th>
-                <th width="15%">Status Tracker</th>
-                <th width="30%" style="text-align: right;">Available Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for ep in episodes %}
-            {% include 'components/episode_row.html' %}
-            {% else %}
-            <tr>
-                <td colspan="4">
-                    <div class="empty-state">
-                        <p>No episodes fetched yet. Hit "Sync Feed" to populate local index.</p>
-                    </div>
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-</div>
+{% include 'components/episode_list.html' %}
 {% endblock %}
