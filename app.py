@@ -17,6 +17,7 @@ from core.websites import resolve_site, websites
 from services.feed_watch import watch
 from services.fetcher import PodcastFetcherService
 from services.site_login import login_window
+from services.subtitles import fetch_subtitles
 from services.uploader import PodcastUploaderService
 from website_settings import router as website_router
 
@@ -166,6 +167,17 @@ async def sync_podcast(request: Request, podcast_id: str):
     PodcastFetcherService.sync_episodes(podcast)
     context = episode_context(request, podcast)
     return templates.TemplateResponse(request, "components/sync_result.html", {**context, "sync_result": True})
+
+@app.post("/api/episodes/subtitles", response_class=HTMLResponse)
+def fetch_episode_subtitles(podcast_id: str = Form(...), episode_id: str = Form(...)):
+    podcast = StorageManager.get_podcast(podcast_id)
+    meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
+    if not podcast or not meta or meta.id != episode_id:
+        return HTMLResponse("Episode not found.", status_code=404)
+    if meta.download_status != DownloadStatus.DOWNLOADED:
+        return HTMLResponse("Download the audio first.")
+    return HTMLResponse(fetch_subtitles(podcast, meta))
+
 
 @app.post("/api/episodes/reveal", response_class=HTMLResponse)
 def reveal_episode(request: Request, podcast_id: str = Form(...), episode_id: str = Form(...)):

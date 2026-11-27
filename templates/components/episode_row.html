@@ -18,6 +18,12 @@
                 <button type="submit" class="btn btn-ghost" title="Select this audio file in Finder">Show in Finder</button>
             </form>
             <small class="reveal-result" role="status"></small>
+            <form hx-post="/api/episodes/subtitles" hx-target="next .subtitle-result" hx-disabled-elt="find button">
+                <input type="hidden" name="podcast_id" value="{{ podcast.id }}">
+                <input type="hidden" name="episode_id" value="{{ ep.id }}">
+                <button type="submit" class="btn btn-ghost" title="Save timed subtitles next to the audio file">Fetch Subtitles</button>
+            </form>
+            <small class="subtitle-result" role="status"></small>
             {% endif %}
         </div>
         <div class="episode-meta">

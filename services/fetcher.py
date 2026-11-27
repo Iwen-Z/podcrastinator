@@ -6,6 +6,7 @@ import requests
 
 from core.models import DownloadStatus, EpisodeMetadata, PodcastConfig
 from core.storage import StorageManager
+from services.subtitles import fetch_subtitles, rss_subtitle_url
 from utils import clean_description, logger
 
 def parse_duration(raw: object) -> int | None:
@@ -55,10 +56,15 @@ class PodcastFetcherService:
                         if duration is not None:
                             break
 
+            subtitle_url = rss_subtitle_url(entry, podcast.rss_url)
             existing_meta = StorageManager.load_episode_metadata(podcast.id, episode_id)
             if existing_meta:
-                if existing_meta.duration_seconds is None and duration is not None:
-                    existing_meta.duration_seconds = duration
+                if ((existing_meta.duration_seconds is None and duration is not None)
+                        or (subtitle_url and subtitle_url != existing_meta.subtitle_url)):
+                    if existing_meta.duration_seconds is None:
+                        existing_meta.duration_seconds = duration
+                    if subtitle_url:
+                        existing_meta.subtitle_url = subtitle_url
                     StorageManager.save_episode_metadata(podcast.id, existing_meta)
                 continue
 
@@ -90,6 +96,7 @@ class PodcastFetcherService:
                 description_html=entry.get("description", ""),
                 description_text=clean_description(entry.get("description", "")),
                 audio_url=audio_url,
+                subtitle_url=subtitle_url,
                 duration_seconds=duration,
                 cover_url=cover_url,
                 published_at=entry.get("published", "")
@@ -181,3 +188,7 @@ class PodcastFetcherService:
             meta.download_status = DownloadStatus.DOWNLOAD_FAILED
 
         StorageManager.save_episode_metadata(podcast_id, meta)
+        if success:
+            podcast = StorageManager.get_podcast(podcast_id)
+            if podcast:
+                logger.info(fetch_subtitles(podcast, meta))

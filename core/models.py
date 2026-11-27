@@ -19,6 +19,7 @@ class EpisodeMetadata(BaseModel):
     title: str
     published_at: str
     audio_url: str
+    subtitle_url: str | None = None
     duration_seconds: int | None = None
     cover_url: str | None = None
     description_html: str = ""
