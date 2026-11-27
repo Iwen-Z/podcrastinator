@@ -211,7 +211,8 @@ async def trigger_download(podcast_id: str, episode_id: str, background_tasks: B
     if not meta:
         return HTMLResponse("无法找到指定元数据", 404)
 
-    # 丢后台异步执行，不卡网页 HTTP 请求
+    if not meta.can_download:
+        return HTMLResponse("Download is not available in this state.", status_code=409)
     background_tasks.add_task(PodcastFetcherService.download_episode, podcast_id, episode_id)
 
     # 将模型手动标记为 DOWNLOADING，并立即生成局部的 HTML HTMX 片段返回给浏览器顶替旧行
@@ -237,7 +238,7 @@ async def trigger_upload(podcast_id: str, episode_id: str, background_tasks: Bac
         return HTMLResponse("Configure an upload website first.", status_code=409)
     if not site.login_saved:
         return HTMLResponse("Sign in to this website in Settings first.", status_code=409)
-    if meta.download_status != DownloadStatus.DOWNLOADED or meta.upload_status in (UploadStatus.UPLOADING, UploadStatus.NEEDS_REVIEW):
+    if not meta.can_upload:
         return HTMLResponse("Episode is not ready for upload.", status_code=409)
 
     # 将 Playwright 唤起交给 fastapi 核心协程库的纯异步队列中，免得它挂起打断其他按钮响应
@@ -260,6 +261,8 @@ async def mark_uploaded(podcast_id: str, episode_id: str, request: Request):
     if not meta:
         return HTMLResponse("无法找到指定元数据", 404)
 
+    if meta.busy or meta.upload_status == UploadStatus.UPLOADED:
+        return HTMLResponse("Cannot mark this episode done in its current state.", status_code=409)
     meta.upload_status = UploadStatus.UPLOADED
     meta.uploaded_at = datetime.datetime.now().isoformat()
     meta.upload_error = None
@@ -270,6 +273,22 @@ async def mark_uploaded(podcast_id: str, episode_id: str, request: Request):
         name="components/episode_row.html",
         context={**upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta}
     )
+
+@app.post("/api/podcast/{podcast_id}/episodes/{episode_id}/confirm_unpublished")
+async def confirm_unpublished(podcast_id: str, episode_id: str, request: Request):
+    meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
+    if not meta:
+        return HTMLResponse("Episode not found.", status_code=404)
+    if meta.stage != UploadStatus.NEEDS_REVIEW.value or meta.busy:
+        return HTMLResponse("This episode is not awaiting review.", status_code=409)
+    meta.upload_status = UploadStatus.NOT_UPLOADED
+    meta.upload_error = None
+    meta.uploaded_at = None
+    StorageManager.save_episode_metadata(podcast_id, meta)
+    return templates.TemplateResponse(request, "components/episode_row.html", {
+        **upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta,
+    })
+
 
 # 被 HTMX 被动每隔几秒轮询使用的接口，一旦上面的 task 在幕后结束写了盘，这里扫到变化就会吐出最终的静态 html 按钮，并终止自己
 @app.get("/api/podcast/{podcast_id}/episodes/{episode_id}/status")

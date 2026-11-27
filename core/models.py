@@ -40,6 +40,27 @@ class EpisodeMetadata(BaseModel):
     local_description_file: str = "description.txt"
 
     @property
+    def stage(self) -> str:
+        # Upload outcomes survive manual publication, even without a local file.
+        if self.upload_status in (UploadStatus.UPLOADED, UploadStatus.UPLOADING, UploadStatus.NEEDS_REVIEW):
+            return self.upload_status.value
+        if self.download_status == DownloadStatus.DOWNLOADED and self.upload_status == UploadStatus.UPLOAD_FAILED:
+            return self.upload_status.value
+        return self.download_status.value
+
+    @property
+    def busy(self) -> bool:
+        return self.download_status == DownloadStatus.DOWNLOADING or self.upload_status == UploadStatus.UPLOADING
+
+    @property
+    def can_download(self) -> bool:
+        return not self.busy and self.download_status in (DownloadStatus.NOT_DOWNLOADED, DownloadStatus.DOWNLOAD_FAILED)
+
+    @property
+    def can_upload(self) -> bool:
+        return self.stage in ('downloaded', 'upload_failed')
+
+    @property
     def duration_label(self) -> str:
         if self.duration_seconds is None:
             return ""

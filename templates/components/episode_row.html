@@ -1,98 +1,75 @@
-{% set tr_id = "ep-row-" ~ ep.id | replace(' ', '') | replace('/', '') | replace('+', '') | replace('=', '') %}
-{% set is_processing = (ep.download_status.value == "downloading" or ep.upload_status.value == "uploading") %}
-
-{% set poll_attrs = {
-    'hx-get': '/api/podcast/' ~ podcast.id ~ '/episodes/' ~ ep.id ~ '/status',
-    'hx-trigger': 'every 2s',
-    'hx-swap': 'outerHTML'
-} if is_processing else {} %}
-<tr id="{{ tr_id }}" class="episode-row" {{ poll_attrs | xmlattr }}>
-    <!-- Column 1: Info -->
+{% set base = '/api/podcast/' ~ podcast.id ~ '/episodes/' ~ ep.id %}
+{% set stage = ep.stage %}
+{% set labels = {
+    'not_downloaded': ('Remote', 'pending', 'Audio has not been downloaded'),
+    'downloading': ('Downloading', 'processing', 'Downloading audio'),
+    'downloaded': ('Local', 'local', 'Audio is on this device'),
+    'download_failed': ('Failed', 'error', 'Download failed'),
+    'uploading': ('Uploading', 'uploading', 'Publishing on the website'),
+    'upload_failed': ('Failed', 'error', 'Upload failed before confirmation'),
+    'needs_review': ('Review', 'processing', 'Check the website to confirm publication'),
+    'uploaded': ('Done', 'success', 'Published or manually marked done')
+} %}
+{% set label, color, hint = labels[stage] %}
+{% set has_audio = ep.download_status.value == 'downloaded' and ep.local_audio_file %}
+{% set poll = {'hx-get': base ~ '/status', 'hx-trigger': 'every 2s', 'hx-swap': 'outerHTML'} if ep.busy else {} %}
+{% macro action(path, text, confirmation='', primary=false) %}
+{% set confirm_attrs = {'hx-confirm': confirmation} if confirmation else {} %}
+<button class="btn {{ 'btn-primary' if primary else 'btn-ghost' }}" hx-post="{{ base }}/{{ path }}" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="this" {{ confirm_attrs | xmlattr }}>{{ text }}</button>
+{% endmacro %}
+{% macro file_tool(path, text) %}
+<form hx-post="/api/episodes/{{ path }}" hx-target="next .file-result" hx-disabled-elt="find button">
+    <input type="hidden" name="podcast_id" value="{{ podcast.id }}">
+    <input type="hidden" name="episode_id" value="{{ ep.id }}">
+    <button type="submit" class="btn btn-ghost">{{ text }}</button>
+</form>
+<small class="file-result" role="status"></small>
+{% endmacro %}
+<tr class="episode-row" {{ poll | xmlattr }}>
     <td class="td-title">
-        <div class="episode-heading">
-            <strong>{{ ep.title }}</strong>
-            {% if ep.download_status.value == 'downloaded' and ep.local_audio_file %}
-            <form hx-post="/api/episodes/reveal" hx-target="next .reveal-result">
-                <input type="hidden" name="podcast_id" value="{{ podcast.id }}">
-                <input type="hidden" name="episode_id" value="{{ ep.id }}">
-                <button type="submit" class="btn btn-ghost" title="Select this audio file in Finder">Show in Finder</button>
-            </form>
-            <small class="reveal-result" role="status"></small>
-            <form hx-post="/api/episodes/subtitles" hx-target="next .subtitle-result" hx-disabled-elt="find button">
-                <input type="hidden" name="podcast_id" value="{{ podcast.id }}">
-                <input type="hidden" name="episode_id" value="{{ ep.id }}">
-                <button type="submit" class="btn btn-ghost" title="Save timed subtitles next to the audio file">Fetch Subtitles</button>
-            </form>
-            <small class="subtitle-result" role="status"></small>
-            {% endif %}
-        </div>
+        <strong>{{ ep.title }}</strong>
         <div class="episode-meta">
             <span title="Published">{{ ep.published_at[:16] if ep.published_at else "Unknown" }}</span>
             {% if ep.duration_label %}<span>Duration: {{ ep.duration_label }}</span>{% endif %}
         </div>
         <small class="episode-summary">{{ ep.description_text | truncate(80) if ep.description_text else 'No description available' }}</small>
     </td>
-
-    <!-- Show the furthest workflow stage, including a manual Mark Done. -->
-    <td>
-        {% if ep.upload_status.value == 'uploaded' %}
-        <span class="badge badge-success" title="Uploaded or marked done">Done</span>
-        {% elif ep.upload_status.value == 'uploading' %}
-        <span class="badge badge-uploading">Uploading</span>
-        {% elif ep.upload_status.value == 'needs_review' %}
-        <span class="badge badge-processing" title="Check the website before marking this episode done">Review</span>
-        {% elif ep.upload_status.value == 'upload_failed' %}
-        <span class="badge badge-error" title="Upload failed{% if ep.upload_error %}: {{ ep.upload_error }}{% endif %}">Failed</span>
-        {% elif ep.download_status.value == 'download_failed' %}
-        <span class="badge badge-error" title="Download failed">Failed</span>
-        {% elif ep.download_status.value == 'downloading' %}
-        <span class="badge badge-processing">Downloading</span>
-        {% elif ep.download_status.value == 'downloaded' %}
-        <span class="badge badge-local" title="Audio is on this device">Local</span>
-        {% else %}
-        <span class="badge badge-pending" title="Listed in the feed; audio not downloaded">Remote</span>
-        {% endif %}
-    </td>
-
-    <!-- Actions -->
+    <td><span class="badge badge-{{ color }}" title="{{ hint }}">{{ label }}</span></td>
     <td class="td-actions">
-        <div>
-
-            <!-- Either download hasn't started or failed -->
-            {% if ep.download_status.value != "downloading" and ep.download_status.value != "downloaded" %}
-            <button class="btn btn-ghost" hx-post="/api/podcast/{{ podcast.id }}/episodes/{{ ep.id }}/download"
-                hx-target="#{{ tr_id }}" hx-swap="outerHTML">
-                Fetch Media
-            </button>
+        <div class="episode-actions">
+            {% if ep.busy %}
+            <small class="action-note" role="status">In progress…</small>
+            {% elif stage == 'needs_review' %}
+                {% if upload_site %}<a class="btn btn-primary" href="{{ upload_site.uploads_list_url or upload_site.origin }}" target="_blank" rel="noopener noreferrer">Check website ↗</a>
+                {% else %}<a class="btn btn-ghost" href="/podcast/{{ podcast.id }}/edit#website_id">Configure website</a>{% endif %}
+            {% elif stage in ('not_downloaded', 'download_failed') %}
+                {{ action('download', 'Retry download' if stage == 'download_failed' else 'Download', primary=true) }}
+            {% elif ep.can_upload %}
+                {% if not upload_site %}<a class="btn btn-primary" href="/podcast/{{ podcast.id }}/edit#website_id">Configure upload</a>
+                {% elif not upload_site.login_saved %}<a class="btn btn-primary" href="/settings/websites">Sign in</a>
+                {% else %}{{ action('upload', 'Retry upload' if stage == 'upload_failed' else 'Upload', 'Publish this episode on ' ~ upload_site.name ~ '?', true) }}{% endif %}
             {% endif %}
-
-            {% if ep.download_status.value == 'downloaded' and ep.upload_status.value not in ('uploading', 'needs_review') %}
-                {% if upload_site and not upload_site.login_saved %}
-                <a class="btn btn-ghost" href="/settings/websites">Sign in to {{ upload_site.name }}</a>
-                {% elif upload_site %}
-                <button class="btn btn-primary" hx-post="/api/podcast/{{ podcast.id }}/episodes/{{ ep.id }}/upload"
-                    hx-target="#{{ tr_id }}" hx-swap="outerHTML" hx-confirm="Run the upload workflow for {{ upload_site.name }}?">
-                    {{ 'Retry Push' if ep.upload_status.value in ('uploaded', 'upload_failed') else 'Push Output' }}
-                </button>
-                {% else %}
-                <a class="btn btn-ghost" href="/podcast/{{ podcast.id }}/edit#website_id">Configure push</a>
-                {% endif %}
-            {% endif %}
-
-            <!-- Manual override to mark as uploaded if done outside the system -->
-            {% if ep.upload_status.value != "uploading" and ep.upload_status.value != "uploaded" %}
-            <button class="btn btn-ghost" hx-post="/api/podcast/{{ podcast.id }}/episodes/{{ ep.id }}/mark_uploaded"
-                hx-target="#{{ tr_id }}" hx-swap="outerHTML">
-                Mark Done
-            </button>
-            {% endif %}
-
-            {% if ep.upload_error %}
-            <div class="episode-error">
-                <strong>{{ 'Review:' if ep.upload_status.value == 'needs_review' else 'Error Blocked:' }}</strong>
-                {{ ep.upload_error | truncate(50) }}
-            </div>
+            {% if not ep.busy and (has_audio or ep.can_download or stage != 'uploaded') %}
+            <details class="episode-more">
+                <summary class="btn btn-ghost">More</summary>
+                <div class="episode-tools">
+                    {% if stage == 'needs_review' %}
+                    <small>After checking the website:</small>
+                    {{ action('mark_uploaded', 'Published · mark done', 'Confirmed this episode is published on the website?') }}
+                    {{ action('confirm_unpublished', 'Not published', 'Confirmed absent on the website? This unlocks upload without sending anything.') }}
+                    {% elif stage != 'uploaded' %}
+                    {{ action('mark_uploaded', 'Mark done', 'Already published elsewhere? This marks the episode done without uploading.') }}
+                    {% endif %}
+                    {% if has_audio %}
+                    {{ file_tool('reveal', 'Show in Finder') }}
+                    {{ file_tool('subtitles', 'Fetch Subtitles') }}
+                    {% elif ep.can_download and stage == 'uploaded' %}
+                    {{ action('download', 'Download audio') }}
+                    {% endif %}
+                </div>
+            </details>
             {% endif %}
         </div>
+        {% if ep.upload_error and stage in ('needs_review', 'upload_failed') %}<small class="episode-error">{{ ep.upload_error }}</small>{% endif %}
     </td>
 </tr>
