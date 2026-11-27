@@ -1,21 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="page-header">
-    <div style="flex: 1; min-width: 0;">
-        <div
-            style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-8);">
-            <h1 style="margin: 0;">{{ podcast.title }}</h1>
-            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8);">
-                {% include 'components/feed_pending.html' %}
-                <button hx-post="/api/podcast/{{ podcast.id }}/sync" hx-target="#episode-list" hx-swap="outerHTML" hx-disabled-elt="this" class="btn btn-primary">
-                    Sync Feed
-                </button>
-                <a href="/podcast/{{ podcast.id }}/edit" class="btn btn-ghost"
-                    style="padding: 4px 8px; font-size: var(--text-sm);">Edit Config</a>
-            </div>
-        </div>
+    <div>
+        <h1>{{ podcast.title }}</h1>
         <p>{{ podcast.desc }}</p>
         <div id="sync-status" role="status"></div>
+    </div>
+    <div class="actions">
+        {% include 'components/feed_pending.html' %}
+        <button hx-post="/api/podcast/{{ podcast.id }}/sync" hx-target="#episode-list" hx-swap="outerHTML" hx-disabled-elt="this" class="btn btn-primary">Sync Feed</button>
+        <a href="/podcast/{{ podcast.id }}/edit" class="btn btn-ghost">Edit Config</a>
     </div>
 </div>
 

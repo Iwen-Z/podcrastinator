@@ -5,11 +5,17 @@
 {% if login_error %}<p role="alert">{{ login_error }}</p>{% endif %}
 <div class="dashboard-grid">
 {% for site in sites %}
-<section class="podcast-card"><h3>{{ site.name }}</h3><p>{{ site.origin }} · {{ site.steps | length }} steps</p>
-{% if not site.ready %}<small>Draft · complete the missing selectors before binding a channel.</small>{% endif %}
-<a class="btn btn-ghost" href="/settings/websites/{{ site.id }}">Edit workflow</a>
-<p>Login: {{ 'Saved' if site.login_saved else 'Not saved' }}</p>
-<form method="post" action="/settings/websites/{{ site.id }}/login/start">
+<section class="panel stack">
+<header>
+    <div class="actions">
+        <h3>{{ site.name }}</h3>
+        {% if not site.ready %}<span class="badge badge-pending" title="Draft · complete the missing selectors before binding a channel.">Draft</span>{% endif %}
+        <span class="badge {{ 'badge-success' if site.login_saved else 'badge-pending' }}">Login: {{ 'Saved' if site.login_saved else 'Not saved' }}</span>
+    </div>
+    <p class="hint">{{ site.origin }} · {{ site.steps | length }} steps</p>
+</header>
+<div><a class="btn btn-ghost" href="/settings/websites/{{ site.id }}">Edit workflow</a></div>
+<form class="actions" method="post" action="/settings/websites/{{ site.id }}/login/start">
 {% if active == site.id %}
 <small>Sign in in the separate browser window, then return here without closing it.</small>
 <button class="btn btn-primary" formaction="/settings/websites/{{ site.id }}/login/save">Save login</button>
@@ -17,7 +23,7 @@
 {% else %}
 <button class="btn btn-primary">{{ 'Sign in again' if site.login_saved else 'Sign in' }}</button>
 {% endif %}
-{% if site.login_saved %}<button class="btn btn-ghost" formaction="/settings/websites/{{ site.id }}/login/clear" onclick="return confirm('Remove the saved login for this website?')">Clear login</button>{% endif %}
+{% if site.login_saved %}<button class="btn btn-ghost btn-danger" formaction="/settings/websites/{{ site.id }}/login/clear" onclick="return confirm('Remove the saved login for this website?')">Clear login</button>{% endif %}
 </form></section>
 {% else %}<div class="empty-state">No websites configured. Add one, then select it in your channel settings.</div>{% endfor %}
 </div>

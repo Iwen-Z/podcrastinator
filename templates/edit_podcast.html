@@ -7,10 +7,10 @@
     </div>
 </div>
 
-<div class="podcast-card">
+<div class="panel">
     {% set values = draft or podcast %}
     <form action="{{ '/podcast/' ~ podcast.id ~ '/edit' if podcast else '/new' }}" method="post"
-        style="display: flex; flex-direction: column;">
+        class="stack">
 
         <div class="form-group">
             <label for="title">Internal Display Title</label>
@@ -23,7 +23,7 @@
             <input type="text" id="id" name="id" value="{{ values.id if values else '' }}" required
                 placeholder="e.g. made_by_google" aria-describedby="id-hint{% if id_error %} id-error{% endif %}"
                 {% if id_error %}aria-invalid="true" autofocus{% endif %}>
-            {% if id_error %}<small id="id-error" role="alert" style="color: var(--status-error-text);">{{ id_error }}</small>{% endif %}
+            {% if id_error %}<small id="id-error" role="alert">{{ id_error }}</small>{% endif %}
             <small id="id-hint">{% if podcast %}Specifies the data/podcasts/{ID}/ namespace.{% else %}Suggested from the title. Edit it or clear it to use the suggestion again.{% endif %}</small>
         </div>
 
@@ -60,20 +60,18 @@
             <small>Point this to the exact DOM page where the input locators are present.</small>
         </div>
 
-        <div style="margin-top: var(--sp-16); display: flex; gap: var(--sp-12);">
+        <div class="actions">
             <button type="submit" class="btn btn-primary">Save Configuration</button>
-            <a href="/" class="btn btn-ghost" style="text-decoration: none;">Cancel</a>
+            <a href="/" class="btn btn-ghost">Cancel</a>
         </div>
     </form>
 </div>
 
 {% if podcast %}
-<div
-    style="margin-top: var(--sp-24); padding-top: var(--sp-16); border-top: 1px dashed var(--border-strong); text-align: right;">
-    <form action="/podcast/{{ podcast.id }}/delete" method="post" style="margin: 0;"
+<div class="danger-zone">
+    <form action="/podcast/{{ podcast.id }}/delete" method="post"
         onsubmit="return confirm('Confirm complete structural removal of this podcast config? (Physical media remains)')">
-        <button type="submit" class="btn btn-ghost"
-            style="color: var(--status-error-text); border-color: transparent;">Prune Config Node</button>
+        <button type="submit" class="btn btn-ghost btn-danger">Prune Config Node</button>
     </form>
 </div>
 {% else %}
