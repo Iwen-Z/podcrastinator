@@ -1,129 +1,98 @@
-from playwright.sync_api import sync_playwright
 import datetime
-from pathlib import Path
+
+from playwright.sync_api import BrowserContext, sync_playwright
+from playwright.sync_api import TimeoutError as BrowserTimeout
+
 from config import config
-from core.models import PodcastConfig, EpisodeMetadata, UploadStatus, DownloadStatus
+from core.models import DownloadStatus, UploadStatus
 from core.storage import StorageManager
-from utils import logger
+from core.websites import origin, resolve_site
+
+
+def confirm_listed(context: BrowserContext, list_url: str, title: str) -> bool:
+    # Use a separate tab: refreshing the submission page could resubmit its form.
+    listing = context.new_page()
+    try:
+        for _ in range(3):
+            response = listing.goto(list_url, wait_until='domcontentloaded', timeout=15000)
+            if not response or not response.ok or listing.url.split('?', 1)[0].rstrip('/') != list_url:
+                return False
+            try:
+                listing.get_by_text(title, exact=True).first.wait_for(state='visible', timeout=4000)
+                return listing.url.split('?', 1)[0].rstrip('/') == list_url
+            except BrowserTimeout:
+                continue
+        return False
+    finally:
+        listing.close()
+
 
 class PodcastUploaderService:
     @staticmethod
     def upload_episode(podcast_id: str, episode_id: str) -> None:
-        """异步服务：控制真实后台拉起浏览器负责处理单一分集的发布行为"""
         podcast = StorageManager.get_podcast(podcast_id)
         meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
-        
         if not podcast or not meta:
-            logger.error("Podcast or metadata not found.")
             return
 
-        # 强门槛：非下载成功状态不可点击上传
-        if meta.download_status != DownloadStatus.DOWNLOADED or not meta.local_audio_file:
-            logger.error(f"Audio for {meta.title} not downloaded fully, abort.")
-            meta.upload_status = UploadStatus.UPLOAD_FAILED
-            meta.upload_error = "必须下载完对应本地文件后才可进行上传校验"
-            StorageManager.save_episode_metadata(podcast_id, meta)
-            return
-
-        ep_dir = StorageManager.get_episode_dir(podcast_id, episode_id)
-        audio_path = ep_dir / meta.local_audio_file
-        cover_path = ep_dir / meta.local_cover_file if meta.local_cover_file else None
-
-        if not audio_path.exists():
-            meta.upload_status = UploadStatus.UPLOAD_FAILED
-            meta.upload_error = "物理路径中丢失底层录音资源无法推进上传。"
-            StorageManager.save_episode_metadata(podcast_id, meta)
-            return
-
-        meta.upload_status = UploadStatus.UPLOADING
-        meta.upload_error = None  # 重置错误状态
-        StorageManager.save_episode_metadata(podcast_id, meta)
-
-        success = False
-        error_msg = None
-        
-        # NOTE: 此为主流阻塞过程
+        stage = 'Preparing upload'
+        submit_attempted = False
         try:
-            with sync_playwright() as p:
-                logger.info(f"启动浏览器引擎，即将登录目标面板发布: {meta.title}")
-                # 使用老版预设好的是否弹出框体策略
-                browser = p.chromium.launch(headless=config.playwright_headless)
-                
-                # 读取与预加载登录鉴权 (此处延用了旧代码理念，未来可以对多 Podcast 抽象不同 state_file)
-                if config.storage_state_path.exists():
-                    logger.info("已读取历史登录态继续服役。")
-                    context = browser.new_context(storage_state=config.storage_state_path)
-                else:
-                    logger.warning("并未发现该系统环境下的登录鉴权文件，可能发生卡死让您扫码...")
-                    context = browser.new_context()
+            site = resolve_site(podcast.website_id, podcast.target_upload_url)
+            if not site:
+                raise ValueError('Configure an upload website for this channel first.')
+            directory = StorageManager.get_episode_dir(podcast_id, episode_id)
+            audio = directory / (meta.local_audio_file or '')
+            cover = directory / (meta.local_cover_file or '')
+            if meta.download_status != DownloadStatus.DOWNLOADED or not audio.is_file():
+                raise ValueError('Download the audio file first.')
 
+            if not site.login_saved:
+                raise ValueError('Sign in and save this website’s login in Settings first.')
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(headless=config.playwright_headless)
+                context = browser.new_context(storage_state=site.login_file)
                 page = context.new_page()
-                
-                # ====== 填报行为控制逻辑 ======
-                target_url = podcast.target_upload_url
-                page.goto(target_url)
-                page.wait_for_load_state("networkidle")
-                
-                import os
-                import math
-                
-                # 音频预交火，动态基于体积和 1.5MB/s 计算预估挂起时间
-                audio_size_bytes = os.path.getsize(str(audio_path))
-                audio_size_mb = audio_size_bytes / (1024 * 1024)
-                wait_seconds = max(10, math.ceil(audio_size_mb / 1.5))
-                wait_ms = wait_seconds * 1000
-                
-                logger.info(f"装载音频文件 ({audio_size_mb:.1f}MB)，以保守速度 1.5MB/s 预估，页面将挂起等待 {wait_seconds} 秒...")
-                page.locator(config.audio_upload_selector).set_input_files(str(audio_path))
-                page.wait_for_timeout(wait_ms)
-                page.locator(config.next_button_selector).click()
-                
-                # 进入子页面
-                page.wait_for_load_state("networkidle")
-                page.locator(config.title_selector).fill(meta.title)
-                
-                # 展开子页面折叠配置属性信息
-                desc_area = page.locator(".add_channel_textarea_last")
-                expand_btn = page.locator(".arrow_header.articleInfo").first
-                try:
-                    expand_btn.wait_for(state="attached", timeout=5000)
-                    if not desc_area.is_visible():
-                        expand_btn.click(force=True)
-                        page.wait_for_timeout(1500)
-                except Exception:
-                    pass
-                
-                # 表单信息交火
-                page.locator(config.desc_selector).fill(meta.description_text)
-                if cover_path and cover_path.exists():
-                    page.locator(config.cover_upload_selector).set_input_files(str(cover_path))
-                    page.wait_for_timeout(3000)
-                    
-                page.locator(config.if_read_checkbox_selector).click(force=True)
-                
-                submit_btn = page.locator(config.submit_button_selector)
-                
-                # 挂接防劫持弹窗回调
-                page.once("dialog", lambda dialog: dialog.accept())
-                
-                submit_btn.click()
-                page.wait_for_timeout(10000) 
-                
-                success = True
-                
-                context.close()
+                page.goto(podcast.target_upload_url, wait_until='domcontentloaded')
+                for number, step in enumerate(site.steps, 1):
+                    stage = f'Step {number} ({step.action})'
+                    if origin(page.url) != site.origin:
+                        raise ValueError('Page is not on the configured website. Check the URL and login.')
+                    element = page.locator('css=' + step.selector)
+                    if step.action == 'audio':
+                        element.set_input_files(audio)
+                    elif step.action == 'cover':
+                        if cover.is_file():
+                            element.set_input_files(cover)
+                    elif step.action in ('title', 'description'):
+                        element.fill(meta.title if step.action == 'title' else meta.description_text)
+                    elif step.action == 'expand':
+                        next_field = page.locator('css=' + site.steps[number].selector)
+                        if not next_field.is_visible():
+                            element.first.click()
+                    elif step.action == 'check':
+                        element.check()
+                    elif step.action in ('wait', 'success'):
+                        element.wait_for(state='visible', timeout=120000)
+                    elif step.action in ('click', 'submit'):
+                        if step.action == 'submit':
+                            page.once('dialog', lambda dialog: dialog.accept())
+                            submit_attempted = True
+                        element.click()
+                    else:
+                        raise ValueError('Unsupported upload step.')
+                if site.steps[-1].action == 'submit' and not confirm_listed(context, site.uploads_list_url, meta.title):
+                    raise ValueError('Title not confirmed in the uploads list.')
                 browser.close()
-                
-        except Exception as e:
-            logger.error(f"网页填报与爬虫在处理 {episode_id} 时触发阻断事故: {str(e)}")
-            error_msg = str(e)
-            
-        # 写盘最终结论
-        if success:
             meta.upload_status = UploadStatus.UPLOADED
             meta.uploaded_at = datetime.datetime.now().isoformat()
-        else:
-            meta.upload_status = UploadStatus.UPLOAD_FAILED
-            meta.upload_error = error_msg
-            
+            meta.upload_error = None
+        except Exception as error:
+            if submit_attempted:
+                meta.upload_status = UploadStatus.NEEDS_REVIEW
+                meta.upload_error = 'Submission unconfirmed. Check your uploads before taking further action.'
+            else:
+                meta.upload_status = UploadStatus.UPLOAD_FAILED
+                reason = str(error) if isinstance(error, ValueError) else type(error).__name__
+                meta.upload_error = f'{stage}: {reason}. Check the workflow and the website before retrying.'
         StorageManager.save_episode_metadata(podcast_id, meta)

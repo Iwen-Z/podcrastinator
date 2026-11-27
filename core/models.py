@@ -1,5 +1,4 @@
 import enum
-from typing import Optional
 from pydantic import BaseModel
 
 class DownloadStatus(str, enum.Enum):
@@ -13,29 +12,30 @@ class UploadStatus(str, enum.Enum):
     UPLOADING = "uploading"
     UPLOADED = "uploaded"
     UPLOAD_FAILED = "upload_failed"
+    NEEDS_REVIEW = "needs_review"
 
 class EpisodeMetadata(BaseModel):
     id: str  # 唯一标识符，通常是 RSS guid
     title: str
     published_at: str
     audio_url: str
-    duration_seconds: Optional[int] = None
-    cover_url: Optional[str] = None
+    duration_seconds: int | None = None
+    cover_url: str | None = None
     description_html: str = ""
     description_text: str = ""
-    
+
     # 跟踪状态机
     download_status: DownloadStatus = DownloadStatus.NOT_DOWNLOADED
     upload_status: UploadStatus = UploadStatus.NOT_UPLOADED
-    
+
     # 追溯时间节点
-    downloaded_at: Optional[str] = None
-    uploaded_at: Optional[str] = None
-    upload_error: Optional[str] = None
-    
+    downloaded_at: str | None = None
+    uploaded_at: str | None = None
+    upload_error: str | None = None
+
     # 本地相对文件路径（相对于当前 metadata.json 的目录）
-    local_audio_file: Optional[str] = None
-    local_cover_file: Optional[str] = None
+    local_audio_file: str | None = None
+    local_cover_file: str | None = None
     local_description_file: str = "description.txt"
 
     @property
@@ -51,4 +51,5 @@ class PodcastConfig(BaseModel):
     title: str
     desc: str = ""
     rss_url: str
-    target_upload_url: str
+    target_upload_url: str = ""
+    website_id: str = ""

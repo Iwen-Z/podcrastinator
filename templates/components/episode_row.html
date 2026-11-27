@@ -33,6 +33,8 @@
         <span class="badge badge-success" title="Uploaded or marked done">Done</span>
         {% elif ep.upload_status.value == 'uploading' %}
         <span class="badge badge-uploading">Uploading</span>
+        {% elif ep.upload_status.value == 'needs_review' %}
+        <span class="badge badge-processing" title="Check the website before marking this episode done">Review</span>
         {% elif ep.upload_status.value == 'upload_failed' %}
         <span class="badge badge-error" title="Upload failed{% if ep.upload_error %}: {{ ep.upload_error }}{% endif %}">Failed</span>
         {% elif ep.download_status.value == 'download_failed' %}
@@ -58,13 +60,17 @@
             </button>
             {% endif %}
 
-            <!-- Downloaded, but has NOT been pushed to upload queue -->
-            {% if ep.download_status.value == "downloaded" and ep.upload_status.value != "uploading" and
-            ep.upload_status.value != "uploaded" %}
-            <button class="btn btn-primary" hx-post="/api/podcast/{{ podcast.id }}/episodes/{{ ep.id }}/upload"
-                hx-target="#{{ tr_id }}" hx-swap="outerHTML">
-                Push Output
-            </button>
+            {% if ep.download_status.value == 'downloaded' and ep.upload_status.value not in ('uploading', 'needs_review') %}
+                {% if upload_site and not upload_site.login_saved %}
+                <a class="btn btn-ghost" href="/settings/websites">Sign in to {{ upload_site.name }}</a>
+                {% elif upload_site %}
+                <button class="btn btn-primary" hx-post="/api/podcast/{{ podcast.id }}/episodes/{{ ep.id }}/upload"
+                    hx-target="#{{ tr_id }}" hx-swap="outerHTML" hx-confirm="Run the upload workflow for {{ upload_site.name }}?">
+                    {{ 'Retry Push' if ep.upload_status.value in ('uploaded', 'upload_failed') else 'Push Output' }}
+                </button>
+                {% else %}
+                <a class="btn btn-ghost" href="/podcast/{{ podcast.id }}/edit#website_id">Configure push</a>
+                {% endif %}
             {% endif %}
 
             <!-- Manual override to mark as uploaded if done outside the system -->
@@ -75,17 +81,9 @@
             </button>
             {% endif %}
 
-            <!-- Upload is done or failed, allow retry but de-emphasize button -->
-            {% if ep.upload_status.value == "uploaded" or ep.upload_status.value == "upload_failed" %}
-            <button class="btn btn-ghost" hx-post="/api/podcast/{{ podcast.id }}/episodes/{{ ep.id }}/upload"
-                hx-target="#{{ tr_id }}" hx-swap="outerHTML">
-                Retry Push
-            </button>
-            {% endif %}
-
             {% if ep.upload_error %}
             <div class="episode-error">
-                <strong>Error Blocked:</strong>
+                <strong>{{ 'Review:' if ep.upload_status.value == 'needs_review' else 'Error Blocked:' }}</strong>
                 {{ ep.upload_error | truncate(50) }}
             </div>
             {% endif %}

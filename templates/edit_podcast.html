@@ -8,7 +8,7 @@
 </div>
 
 <div class="podcast-card">
-    {% set values = podcast or draft %}
+    {% set values = draft or podcast %}
     <form action="{{ '/podcast/' ~ podcast.id ~ '/edit' if podcast else '/new' }}" method="post"
         style="display: flex; flex-direction: column;">
 
@@ -40,9 +40,22 @@
         </div>
 
         <div class="form-group">
+            <label for="website_id">Upload website</label>
+            <select id="website_id" name="website_id">
+                <option value="">Not configured</option>
+                {% for site in sites if site.ready %}
+                {% if values and values.website_id == site.id %}<option value="{{ site.id }}" selected>{{ site.name }} · {{ site.origin }}</option>
+                {% else %}<option value="{{ site.id }}">{{ site.name }} · {{ site.origin }}</option>{% endif %}
+                {% endfor %}
+            </select>
+            <small><a href="/settings/websites">Manage websites and upload steps →</a></small>
+            {% if site_error %}<small role="alert">{{ site_error }}</small>{% endif %}
+        </div>
+
+        <div class="form-group">
             <label for="target_upload_url">Target Service Form URL</label>
             <input type="url" id="target_upload_url" name="target_upload_url"
-                value="{{ values.target_upload_url if values else '' }}" required
+                value="{{ values.target_upload_url if values else '' }}"
                 placeholder="https://app.platform.com/upload">
             <small>Point this to the exact DOM page where the input locators are present.</small>
         </div>

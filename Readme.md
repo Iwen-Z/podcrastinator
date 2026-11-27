@@ -35,8 +35,10 @@ Podcrastinator has evolved into a local Web Console built to track, manage, down
    playwright install chromium
    ```
 
-2. **Configure Platform Selectors**
-   Copy `.env.example` to `.env` and map the CSS selectors corresponding to the upload form of your target platform.
+2. **Configure upload websites**
+   After starting the console, open **Settings → Add website**. Enter the site's origin (for example `https://my.frdic.com`) and build an ordered workflow using CSS selectors from its upload form. Include an audio-file step and end with **Submit → Wait for success message**. Use a success selector that only becomes visible after a successful submission. Saving a workflow does not execute it.
+
+   In **Edit Config**, choose the website and enter the channel's exact upload page on that origin. Existing channels remain unbound until you choose a website; RSS sync and downloads do not require one. In **Settings → Websites**, click **Sign in** for that website. Complete login in the separate Chromium window, leave it open, then return to Settings and click **Save login**. Login state (cookies and local storage) is stored per site under `data/.auth/websites/`, outside Git; treat these files as credentials. **Saved** means a local copy exists, not that the session is still valid. Use **Sign in again** if it expires or **Clear login** to remove the local copy. Web uploads do not fall back to the legacy shared login.
 
 3. **Start the Web Console**
    ```bash

@@ -13,9 +13,12 @@ from fastapi.templating import Jinja2Templates
 from config import config
 from core.models import DownloadStatus, PodcastConfig, UploadStatus
 from core.storage import PODCASTS_DIR, StorageManager
+from core.websites import resolve_site, websites
 from services.feed_watch import watch
 from services.fetcher import PodcastFetcherService
+from services.site_login import login_window
 from services.uploader import PodcastUploaderService
+from website_settings import router as website_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,12 +39,17 @@ async def lifespan(app: FastAPI):
         checker.cancel()
         with suppress(asyncio.CancelledError):
             await checker
+        await login_window.close()
 
 app = FastAPI(lifespan=lifespan)
 
+app.include_router(website_router)
+
 # 如果本地想存放静态封面可启用这个，不过这次 MVP 暂直接渲染
-if not os.path.exists("static"):
-    os.makedirs("static")
+try:
+    os.makedirs("static", exist_ok=True)
+except OSError as error:
+    raise RuntimeError("Cannot initialize the static directory.") from error
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 templates = Jinja2Templates(directory="templates")
@@ -77,31 +85,42 @@ async def podcast_detail(request: Request, podcast_id: str):
     return templates.TemplateResponse(request, "podcast.html", episode_context(request, podcast))
 
 
+def upload_context(podcast: PodcastConfig | None):
+    return {"podcast": podcast, "upload_site": resolve_site(podcast.website_id, podcast.target_upload_url) if podcast else None}
+
+
 def episode_context(request: Request, podcast: PodcastConfig):
     eps = StorageManager.get_all_episodes(podcast.id)
     snapshot = request.app.state.feed_snapshots.get(podcast.rss_url)
     pending = None
     if snapshot and snapshot.ids is not None:
         pending = len(snapshot.ids.difference(ep.id for ep in eps))
-    return {"podcast": podcast, "episodes": eps, "pending": pending, "snapshot": snapshot}
+    return {**upload_context(podcast), "episodes": eps, "pending": pending, "snapshot": snapshot}
 
 @app.get("/podcast/{podcast_id}/edit", response_class=HTMLResponse)
 async def edit_podcast_page(request: Request, podcast_id: str):
     podcast = StorageManager.get_podcast(podcast_id)
     if not podcast:
         return RedirectResponse("/")
-    return templates.TemplateResponse(request, "edit_podcast.html", {"podcast": podcast})
+    return templates.TemplateResponse(request, "edit_podcast.html", {"podcast": podcast, "sites": websites()})
 
 @app.post("/podcast/{podcast_id}/edit")
 async def save_edited_podcast(
+    request: Request,
     podcast_id: str,
     id: str = Form(...),
     title: str = Form(...),
     desc: str = Form(""),
     rss_url: str = Form(...),
-    target_upload_url: str = Form(...)
+    target_upload_url: str = Form(""),
+    website_id: str = Form("")
 ):
-    new_pod = PodcastConfig(id=id, title=title, desc=desc, rss_url=rss_url, target_upload_url=target_upload_url)
+    new_pod = PodcastConfig(id=id, title=title, desc=desc, rss_url=rss_url, target_upload_url=target_upload_url.strip(), website_id=website_id)
+    if website_id and not resolve_site(website_id, new_pod.target_upload_url):
+        return templates.TemplateResponse(request, "edit_podcast.html", {
+            "podcast": StorageManager.get_podcast(podcast_id), "draft": new_pod, "sites": websites(),
+            "site_error": "Select a website whose origin matches the upload page URL.",
+        }, status_code=422)
     StorageManager.update_podcast(old_id=podcast_id, new_podcast=new_pod)
     return RedirectResponse(f"/podcast/{id}", status_code=303)
 
@@ -112,7 +131,7 @@ async def delete_podcast(podcast_id: str):
 
 @app.get("/new", response_class=HTMLResponse)
 async def new_podcast_page(request: Request):
-    return templates.TemplateResponse(request, "edit_podcast.html", {"podcast": None})
+    return templates.TemplateResponse(request, "edit_podcast.html", {"podcast": None, "sites": websites()})
 
 @app.post("/new")
 async def create_new_podcast(
@@ -121,13 +140,19 @@ async def create_new_podcast(
     title: str = Form(...),
     desc: str = Form(""),
     rss_url: str = Form(...),
-    target_upload_url: str = Form(...)
+    target_upload_url: str = Form(""),
+    website_id: str = Form("")
 ):
-    new_pod = PodcastConfig(id=id, title=title, desc=desc, rss_url=rss_url, target_upload_url=target_upload_url)
+    new_pod = PodcastConfig(id=id, title=title, desc=desc, rss_url=rss_url, target_upload_url=target_upload_url.strip(), website_id=website_id)
+    if website_id and not resolve_site(website_id, new_pod.target_upload_url):
+        return templates.TemplateResponse(request, "edit_podcast.html", {
+            "podcast": None, "draft": new_pod, "sites": websites(),
+            "site_error": "Select a website whose origin matches the upload page URL.",
+        }, status_code=422)
     if StorageManager.get_podcast(id) is not None:
         return templates.TemplateResponse(
             request, "edit_podcast.html",
-            {"podcast": None, "draft": new_pod, "id_error": "This ID is already in use. Choose another."},
+            {"podcast": None, "draft": new_pod, "sites": websites(), "id_error": "This ID is already in use. Choose another."},
             status_code=409,
         )
     StorageManager.save_podcast(new_pod)
@@ -185,7 +210,7 @@ async def trigger_download(podcast_id: str, episode_id: str, background_tasks: B
     return templates.TemplateResponse(
         request=request,
         name="components/episode_row.html",
-        context={"podcast": StorageManager.get_podcast(podcast_id), "ep": meta}
+        context={**upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta}
     )
 
 @app.post("/api/podcast/{podcast_id}/episodes/{episode_id}/upload")
@@ -193,6 +218,15 @@ async def trigger_upload(podcast_id: str, episode_id: str, background_tasks: Bac
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
     if not meta:
         return HTMLResponse("不可定位模型元数据", 404)
+
+    podcast = StorageManager.get_podcast(podcast_id)
+    site = resolve_site(podcast.website_id, podcast.target_upload_url) if podcast else None
+    if not site:
+        return HTMLResponse("Configure an upload website first.", status_code=409)
+    if not site.login_saved:
+        return HTMLResponse("Sign in to this website in Settings first.", status_code=409)
+    if meta.download_status != DownloadStatus.DOWNLOADED or meta.upload_status in (UploadStatus.UPLOADING, UploadStatus.NEEDS_REVIEW):
+        return HTMLResponse("Episode is not ready for upload.", status_code=409)
 
     # 将 Playwright 唤起交给 fastapi 核心协程库的纯异步队列中，免得它挂起打断其他按钮响应
     background_tasks.add_task(PodcastUploaderService.upload_episode, podcast_id, episode_id)
@@ -204,7 +238,7 @@ async def trigger_upload(podcast_id: str, episode_id: str, background_tasks: Bac
     return templates.TemplateResponse(
         request=request,
         name="components/episode_row.html",
-        context={"podcast": StorageManager.get_podcast(podcast_id), "ep": meta}
+        context={**upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta}
     )
 
 @app.post("/api/podcast/{podcast_id}/episodes/{episode_id}/mark_uploaded")
@@ -222,7 +256,7 @@ async def mark_uploaded(podcast_id: str, episode_id: str, request: Request):
     return templates.TemplateResponse(
         request=request,
         name="components/episode_row.html",
-        context={"podcast": StorageManager.get_podcast(podcast_id), "ep": meta}
+        context={**upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta}
     )
 
 # 被 HTMX 被动每隔几秒轮询使用的接口，一旦上面的 task 在幕后结束写了盘，这里扫到变化就会吐出最终的静态 html 按钮，并终止自己
@@ -232,7 +266,7 @@ async def episode_status(request: Request, podcast_id: str, episode_id: str):
     return templates.TemplateResponse(
         request=request,
         name="components/episode_row.html",
-        context={"podcast": StorageManager.get_podcast(podcast_id), "ep": meta}
+        context={**upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta}
     )
 
 if __name__ == "__main__":
