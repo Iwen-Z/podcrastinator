@@ -10,9 +10,10 @@ from pydantic import BaseModel
 FILE = Path('data/upload_websites.json')
 ACTIONS = {
     'audio': 'Select audio file', 'cover': 'Select cover if available',
+    'subtitles': 'Paste timed SRT if available',
     'title': 'Fill episode title', 'description': 'Fill description',
     'expand': 'Expand if next field is hidden',
-    'click': 'Click button', 'check': 'Check box', 'wait': 'Wait for element',
+    'click': 'Click button', 'check': 'Check box', 'uncheck': 'Uncheck box', 'wait': 'Wait for element',
     'submit': 'Submit', 'success': 'Wait for success message',
 }
 

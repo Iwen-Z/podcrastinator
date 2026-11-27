@@ -64,6 +64,13 @@ class PodcastUploaderService:
                     elif step.action == 'cover':
                         if cover.is_file():
                             element.set_input_files(cover)
+                    elif step.action == 'subtitles':
+                        subtitle_file = directory / 'media.srt'
+                        if subtitle_file.is_file():
+                            text = subtitle_file.read_text(encoding='utf-8-sig')
+                            element.fill(text)
+                            if element.input_value() != text:
+                                raise ValueError('Subtitle text was not retained in the editor.')
                     elif step.action in ('title', 'description'):
                         element.fill(meta.title if step.action == 'title' else meta.description_text)
                     elif step.action == 'expand':
@@ -72,6 +79,10 @@ class PodcastUploaderService:
                             element.first.click()
                     elif step.action == 'check':
                         element.check()
+                    elif step.action == 'uncheck':
+                        element.uncheck()
+                        if element.is_checked():
+                            raise ValueError('Required checkbox is still selected; stopping before submit.')
                     elif step.action in ('wait', 'success'):
                         element.wait_for(state='visible', timeout=120000)
                     elif step.action in ('click', 'submit'):
