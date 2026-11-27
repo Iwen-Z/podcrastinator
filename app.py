@@ -1,5 +1,7 @@
 import asyncio
 import os
+import subprocess
+import sys
 from contextlib import asynccontextmanager, suppress
 
 import uvicorn
@@ -10,7 +12,7 @@ from fastapi.templating import Jinja2Templates
 
 from config import config
 from core.models import DownloadStatus, PodcastConfig, UploadStatus
-from core.storage import StorageManager
+from core.storage import PODCASTS_DIR, StorageManager
 from services.feed_watch import watch
 from services.fetcher import PodcastFetcherService
 from services.uploader import PodcastUploaderService
@@ -139,6 +141,32 @@ async def sync_podcast(request: Request, podcast_id: str):
     PodcastFetcherService.sync_episodes(podcast)
     context = episode_context(request, podcast)
     return templates.TemplateResponse(request, "components/sync_result.html", {**context, "sync_result": True})
+
+@app.post("/api/episodes/reveal", response_class=HTMLResponse)
+def reveal_episode(request: Request, podcast_id: str = Form(...), episode_id: str = Form(...)):
+    # This action opens Finder on the server machine; accept only local app clicks.
+    if (request.url.hostname not in {"localhost", "127.0.0.1", "::1"}
+            or request.headers.get("HX-Request") != "true"
+            or request.headers.get("Sec-Fetch-Site") == "cross-site"):
+        return HTMLResponse("Local requests only.", status_code=403)
+    if sys.platform != "darwin":
+        return HTMLResponse("Finder is only available on macOS.")
+    meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
+    if (not meta or meta.id != episode_id or meta.download_status != DownloadStatus.DOWNLOADED
+            or meta.local_audio_file != "media.mp3"):
+        return HTMLResponse("No downloaded audio for this episode.")
+    path = StorageManager.get_episode_dir(podcast_id, episode_id) / meta.local_audio_file
+    try:
+        resolved = path.resolve(strict=True)
+        if resolved != path.absolute() or not resolved.is_relative_to(PODCASTS_DIR.resolve()) or not resolved.is_file():
+            return HTMLResponse("Local audio file unavailable.")
+        subprocess.run(["/usr/bin/open", "-R", str(resolved)], check=True, timeout=5)
+    except FileNotFoundError:
+        return HTMLResponse("Local audio file not found.")
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return HTMLResponse("Could not show the file in Finder.")
+    return HTMLResponse(status_code=200)
+
 
 @app.post("/api/podcast/{podcast_id}/episodes/{episode_id}/download")
 async def trigger_download(podcast_id: str, episode_id: str, background_tasks: BackgroundTasks, request: Request):

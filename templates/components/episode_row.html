@@ -9,7 +9,17 @@
 <tr id="{{ tr_id }}" class="episode-row" {{ poll_attrs | xmlattr }}>
     <!-- Column 1: Info -->
     <td class="td-title">
-        <strong>{{ ep.title }}</strong>
+        <div class="episode-heading">
+            <strong>{{ ep.title }}</strong>
+            {% if ep.download_status.value == 'downloaded' and ep.local_audio_file %}
+            <form hx-post="/api/episodes/reveal" hx-target="next .reveal-result">
+                <input type="hidden" name="podcast_id" value="{{ podcast.id }}">
+                <input type="hidden" name="episode_id" value="{{ ep.id }}">
+                <button type="submit" class="btn btn-ghost" title="Select this audio file in Finder">Show in Finder</button>
+            </form>
+            <small class="reveal-result" role="status"></small>
+            {% endif %}
+        </div>
         <div class="episode-meta">
             <span title="Published">{{ ep.published_at[:16] if ep.published_at else "Unknown" }}</span>
             {% if ep.duration_label %}<span>Duration: {{ ep.duration_label }}</span>{% endif %}

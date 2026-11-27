@@ -394,6 +394,15 @@ body {
 }
 
 /* Specific Row Layouts */
+.episode-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-8);
+}
+
+.reveal-result:empty { display: none; }
+
 .td-title strong {
   display: block;
   font-size: var(--text-md);
