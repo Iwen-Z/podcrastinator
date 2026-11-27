@@ -100,6 +100,7 @@ async def new_podcast_page(request: Request):
 
 @app.post("/new")
 async def create_new_podcast(
+    request: Request,
     id: str = Form(...),
     title: str = Form(...),
     desc: str = Form(""),
@@ -107,6 +108,12 @@ async def create_new_podcast(
     target_upload_url: str = Form(...)
 ):
     new_pod = PodcastConfig(id=id, title=title, desc=desc, rss_url=rss_url, target_upload_url=target_upload_url)
+    if StorageManager.get_podcast(id) is not None:
+        return templates.TemplateResponse(
+            request, "edit_podcast.html",
+            {"podcast": None, "draft": new_pod, "id_error": "This ID is already in use. Choose another."},
+            status_code=409,
+        )
     StorageManager.save_podcast(new_pod)
     return RedirectResponse(f"/podcast/{id}", status_code=303)
 
