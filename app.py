@@ -1,16 +1,19 @@
+import asyncio
 import os
-from contextlib import asynccontextmanager
-import uvicorn
-from fastapi import FastAPI, Request, BackgroundTasks, Form
-from fastapi.templating import Jinja2Templates
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse, RedirectResponse
+from contextlib import asynccontextmanager, suppress
 
+import uvicorn
+from fastapi import BackgroundTasks, FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from config import config
+from core.models import DownloadStatus, PodcastConfig, UploadStatus
 from core.storage import StorageManager
-from core.models import PodcastConfig, DownloadStatus, UploadStatus
+from services.feed_watch import watch
 from services.fetcher import PodcastFetcherService
 from services.uploader import PodcastUploaderService
-from config import config
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -23,7 +26,14 @@ async def lifespan(app: FastAPI):
             rss_url=config.podcast_rss_url,
             target_upload_url=config.target_upload_url
         ))
-    yield
+    app.state.feed_snapshots = {}
+    checker = asyncio.create_task(watch(app.state.feed_snapshots))
+    try:
+        yield
+    finally:
+        checker.cancel()
+        with suppress(asyncio.CancelledError):
+            await checker
 
 app = FastAPI(lifespan=lifespan)
 
@@ -62,12 +72,16 @@ async def podcast_detail(request: Request, podcast_id: str):
     if not podcast:
         return RedirectResponse("/")
 
-    eps = StorageManager.get_all_episodes(podcast_id)
-    return templates.TemplateResponse(
-        request=request,
-        name="podcast.html",
-        context={"podcast": podcast, "episodes": eps}
-    )
+    return templates.TemplateResponse(request, "podcast.html", episode_context(request, podcast))
+
+
+def episode_context(request: Request, podcast: PodcastConfig):
+    eps = StorageManager.get_all_episodes(podcast.id)
+    snapshot = request.app.state.feed_snapshots.get(podcast.rss_url)
+    pending = None
+    if snapshot and snapshot.ids is not None:
+        pending = len(snapshot.ids.difference(ep.id for ep in eps))
+    return {"podcast": podcast, "episodes": eps, "pending": pending, "snapshot": snapshot}
 
 @app.get("/podcast/{podcast_id}/edit", response_class=HTMLResponse)
 async def edit_podcast_page(request: Request, podcast_id: str):

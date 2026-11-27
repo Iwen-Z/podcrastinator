@@ -1,15 +1,26 @@
-import feedparser
-import requests
 import datetime
 from pathlib import Path
-from typing import List, Optional
-from core.models import PodcastConfig, EpisodeMetadata, DownloadStatus
+
+import feedparser
+import requests
+
+from core.models import DownloadStatus, EpisodeMetadata, PodcastConfig
 from core.storage import StorageManager
-from utils import logger, clean_description
+from utils import clean_description, logger
+
+def audio_entries(feed):
+    """Use the same playable entries and stable IDs for previews and imports."""
+    for entry in feed.entries:
+        for link in entry.get("links", []):
+            url = link.get("href", "")
+            if url and (link.get("type", "").startswith("audio/") or url.endswith((".mp3", ".m4a"))):
+                yield entry.get("id", entry.get("link", url)), entry, url
+                break
+
 
 class PodcastFetcherService:
     @staticmethod
-    def sync_episodes(podcast: PodcastConfig) -> List[EpisodeMetadata]:
+    def sync_episodes(podcast: PodcastConfig) -> list[EpisodeMetadata]:
         """静默向 DB 中批量同步全部未存储过的播客数据（但不真正下载媒体文件）"""
         logger.info(f"Syncing RSS feed from: {podcast.rss_url}")
         feed = feedparser.parse(podcast.rss_url)
@@ -19,18 +30,7 @@ class PodcastFetcherService:
             return []
 
         new_episodes = []
-        for entry in feed.entries:
-            audio_url = None
-            for link in entry.get("links", []):
-                if link.get("type", "").startswith("audio/") or link.get("href", "").endswith((".mp3", ".m4a")):
-                    audio_url = link.get("href")
-                    break
-
-            if not audio_url:
-                continue
-
-            # 使用获取到的 RSS 唯一标示（退化到 audio url）
-            episode_id = entry.get("id", entry.get("link", audio_url))
+        for episode_id, entry, audio_url in audio_entries(feed):
 
             # --- 拼装集数信息 SxEx ---
             season_num = entry.get("itunes_season", "")

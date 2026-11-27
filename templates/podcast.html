@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="page-header">
-    <div>
+    <div style="flex: 1; min-width: 0;">
         <div
-            style="display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-8);">
+            style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-8);">
             <h1 style="margin: 0;">{{ podcast.title }}</h1>
-            <div style="display: flex; gap: var(--sp-8);">
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8);">
+                {% include 'components/feed_pending.html' %}
                 <button hx-post="/api/podcast/{{ podcast.id }}/sync" hx-target="#sync-status" class="btn btn-primary">
                     Sync Feed
                 </button>

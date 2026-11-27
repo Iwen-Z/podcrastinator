@@ -1,0 +1,7 @@
+<span id="feed-pending"{% if sync_result %} hx-swap-oob="true"{% endif %}>
+    {% if snapshot and snapshot.failures %}
+    <small>Feed check postponed</small>
+    {% elif pending %}
+    <span class="badge badge-success">{{ pending }} to sync</span>
+    {% endif %}
+</span>
