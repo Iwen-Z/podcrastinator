@@ -8,6 +8,22 @@ from core.models import DownloadStatus, EpisodeMetadata, PodcastConfig
 from core.storage import StorageManager
 from utils import clean_description, logger
 
+def parse_duration(raw: object) -> int | None:
+    """RSS durations may be seconds, MM:SS or HH:MM:SS."""
+    if not isinstance(raw, (str, int)):
+        return None
+    parts = str(raw).strip().split(":")
+    if len(parts) > 3 or not all(p.isascii() and p.isdigit() and len(p) <= 9 for p in parts):
+        return None
+    seconds = 0
+    for index, part in enumerate(parts):
+        value = int(part)
+        if index and value >= 60:
+            return None
+        seconds = seconds * 60 + value
+    return seconds
+
+
 def audio_entries(feed):
     """Use the same playable entries and stable IDs for previews and imports."""
     for entry in feed.entries:
@@ -31,6 +47,20 @@ class PodcastFetcherService:
 
         new_episodes = []
         for episode_id, entry, audio_url in audio_entries(feed):
+            duration = parse_duration(entry.get("itunes_duration"))
+            if duration is None:
+                for media in entry.get("media_content", []):
+                    if media.get("url") == audio_url:
+                        duration = parse_duration(media.get("duration"))
+                        if duration is not None:
+                            break
+
+            existing_meta = StorageManager.load_episode_metadata(podcast.id, episode_id)
+            if existing_meta:
+                if existing_meta.duration_seconds is None and duration is not None:
+                    existing_meta.duration_seconds = duration
+                    StorageManager.save_episode_metadata(podcast.id, existing_meta)
+                continue
 
             # --- 拼装集数信息 SxEx ---
             season_num = entry.get("itunes_season", "")
@@ -54,17 +84,13 @@ class PodcastFetcherService:
             elif "image" in feed.feed and "href" in feed.feed.image:
                 cover_url = feed.feed.image.href
 
-            # 如果本地 metadata 已经存在它，就算旧的，我们目前 MVP 不强求每次同步更正它
-            existing_meta = StorageManager.load_episode_metadata(podcast.id, episode_id)
-            if existing_meta:
-                continue
-
             episode = EpisodeMetadata(
                 id=episode_id,
                 title=final_title,
                 description_html=entry.get("description", ""),
                 description_text=clean_description(entry.get("description", "")),
                 audio_url=audio_url,
+                duration_seconds=duration,
                 cover_url=cover_url,
                 published_at=entry.get("published", "")
             )
