@@ -449,23 +449,29 @@ small,
 
 .episode-actions { justify-content: flex-end; }
 
-.episode-more summary { cursor: pointer; }
-.episode-more summary::after { content: ' ▾'; }
-.episode-more[open] summary::after { content: ' ▴'; }
-.episode-more[open] { flex-basis: 100%; text-align: right; }
+.episode-more > button::after { content: '▾'; margin-left: 4px; }
+.episode-more:has(:popover-open) > button::after { transform: rotate(180deg); }
 
 .episode-tools {
-  display: grid;
-  justify-items: stretch;
-  gap: var(--sp-8);
-  margin-top: var(--sp-8);
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--sp-16));
+  max-height: calc(100dvh - 2 * var(--sp-8));
   padding: var(--sp-8);
-  background: var(--bg-subtle);
-  border-radius: var(--rad-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--rad-md);
+  background: var(--bg-surface);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   text-align: left;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 
-.episode-tools form .btn { width: 100%; }
+.episode-tools:popover-open { display: grid; }
+
+.episode-tools .btn { width: 100%; justify-content: flex-start; border-color: transparent; }
 .episode-tools small, .action-note { color: var(--text-muted); }
 .episode-error {
   display: block;

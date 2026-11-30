@@ -50,9 +50,9 @@
                 {% else %}{{ action('upload', 'Retry upload' if stage == 'upload_failed' else 'Upload', primary=true) }}{% endif %}
             {% endif %}
             {% if not ep.busy and (has_audio or ep.can_download or stage != 'uploaded') %}
-            <details class="episode-more">
-                <summary class="btn btn-ghost">More</summary>
-                <div class="episode-tools">
+            <div class="episode-more">
+                <button type="button" class="btn btn-ghost" popovertarget="tools-{{ ep.id }}">More</button>
+                <div class="episode-tools" id="tools-{{ ep.id }}" popover="auto">
                     {% if stage == 'needs_review' %}
                     <small>After checking the website:</small>
                     {{ action('mark_uploaded', 'Published · mark done', 'Confirmed this episode is published on the website?') }}
@@ -67,7 +67,7 @@
                     {{ action('download', 'Download audio') }}
                     {% endif %}
                 </div>
-            </details>
+            </div>
             {% endif %}
         </div>
         {% if ep.upload_error and stage in ('needs_review', 'upload_failed') %}<small class="episode-error">{{ ep.upload_error }}</small>{% endif %}
