@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block content %}
+<a class="back-link" href="/">← Library</a>
+<div class="page-header">
+    <div><h1>Radio France</h1><p>Discover shows on the official website, then add the ones you want here.</p></div>
+    <a class="btn btn-ghost" href="https://www.radiofrance.fr/podcasts" target="_blank" rel="noopener noreferrer">Browse official website ↗</a>
+</div>
+<form class="panel stack" method="post" action="/networks/radio-france/preview">
+    <div class="form-group">
+        <label for="show-url">Show page URL</label>
+        <input type="url" id="show-url" name="url" value="{{ url }}" required placeholder="https://www.radiofrance.fr/franceculture/podcasts/les-pieds-sur-terre">
+        <small>Use a programme page, not an individual episode.</small>
+    </div>
+    <div><button type="submit" class="btn btn-primary">Preview show</button></div>
+</form>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if show %}
+<section class="panel stack network-section" aria-label="Show preview">
+    <h2>{{ show.title }}</h2><p>{{ show.station }}</p>
+    {% if show.description %}<p>{{ show.description }}</p>{% endif %}
+    {% if existing %}<div><a class="btn btn-ghost" href="/podcast/{{ existing.id }}">In Library · Open show</a></div>
+    {% else %}<form method="post" action="/networks/radio-france/add">
+        <input type="hidden" name="url" value="{{ show.page }}">
+        <input type="hidden" name="expected_feed" value="{{ show.feed }}">
+        <button type="submit" class="btn btn-primary">＋ Add to Library</button>
+    </form>{% endif %}
+</section>
+{% endif %}
+<section class="network-section" aria-labelledby="subscriptions">
+    <h2 id="subscriptions">In your Library ({{ members | length }})</h2>
+    <div class="dashboard-grid">{% for member in members %}
+        <a class="podcast-card" href="/podcast/{{ member.id }}"><h3>{{ member.title }}</h3></a>
+    {% else %}<p class="empty-state">No Radio France shows added yet.</p>{% endfor %}</div>
+</section>
+{% endblock %}

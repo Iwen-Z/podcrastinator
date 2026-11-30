@@ -7,58 +7,96 @@
     </div>
 </div>
 
-<div class="podcast-card">
-    <form action="/podcast/{{ podcast.id ~ '/edit' if podcast else 'new' }}" method="post"
-        style="display: flex; flex-direction: column;">
-
-        <div class="form-group">
-            <label for="id">Local Path Identifier (ID)</label>
-            <input type="text" id="id" name="id" value="{{ podcast.id if podcast else '' }}" required
-                placeholder="e.g. made_by_google">
-            <small>Specifies the data/podcasts/{ID}/ namespace.</small>
-        </div>
+<div class="panel">
+    {% set values = draft or podcast %}
+    <form action="{{ '/podcast/' ~ podcast.id ~ '/edit' if podcast else '/new' }}" method="post"
+        class="stack">
 
         <div class="form-group">
             <label for="title">Internal Display Title</label>
-            <input type="text" id="title" name="title" value="{{ podcast.title if podcast else '' }}" required
+            <input type="text" id="title" name="title" value="{{ values.title if values else '' }}" required
                 placeholder="e.g. Google Developers">
+        </div>
+
+        <div class="form-group">
+            <label for="id">Local Path Identifier (ID)</label>
+            <input type="text" id="id" name="id" value="{{ values.id if values else '' }}" required
+                placeholder="e.g. made_by_google" aria-describedby="id-hint{% if id_error %} id-error{% endif %}"
+                {% if id_error %}aria-invalid="true" autofocus{% endif %}>
+            {% if id_error %}<small id="id-error" role="alert">{{ id_error }}</small>{% endif %}
+            <small id="id-hint">{% if podcast %}Specifies the data/podcasts/{ID}/ namespace.{% else %}Suggested from the title. Edit it or clear it to use the suggestion again.{% endif %}</small>
         </div>
 
         <div class="form-group">
             <label for="desc">Channel Description (Optional)</label>
             <textarea id="desc" name="desc" placeholder="A single line summary"
-                rows="2">{{ podcast.desc if podcast else '' }}</textarea>
+                rows="2">{{ values.desc if values else '' }}</textarea>
         </div>
 
         <div class="form-group">
             <label for="rss_url">Source RSS Link</label>
-            <input type="url" id="rss_url" name="rss_url" value="{{ podcast.rss_url if podcast else '' }}" required
+            <input type="url" id="rss_url" name="rss_url" value="{{ values.rss_url if values else '' }}" required
                 placeholder="https://feed.domain...">
+        </div>
+
+        <div class="form-group">
+            <label for="website_id">Upload website</label>
+            <select id="website_id" name="website_id">
+                <option value="">Not configured</option>
+                {% for site in sites if site.ready %}
+                {% if values and values.website_id == site.id %}<option value="{{ site.id }}" selected>{{ site.name }} · {{ site.origin }}</option>
+                {% else %}<option value="{{ site.id }}">{{ site.name }} · {{ site.origin }}</option>{% endif %}
+                {% endfor %}
+            </select>
+            <small><a href="/settings/websites">Manage websites and upload steps →</a></small>
+            {% if site_error %}<small role="alert">{{ site_error }}</small>{% endif %}
         </div>
 
         <div class="form-group">
             <label for="target_upload_url">Target Service Form URL</label>
             <input type="url" id="target_upload_url" name="target_upload_url"
-                value="{{ podcast.target_upload_url if podcast else '' }}" required
+                value="{{ values.target_upload_url if values else '' }}"
                 placeholder="https://app.platform.com/upload">
             <small>Point this to the exact DOM page where the input locators are present.</small>
         </div>
 
-        <div style="margin-top: var(--sp-16); display: flex; gap: var(--sp-12);">
+        <div class="actions">
             <button type="submit" class="btn btn-primary">Save Configuration</button>
-            <a href="/" class="btn btn-ghost" style="text-decoration: none;">Cancel</a>
+            <a href="/" class="btn btn-ghost">Cancel</a>
         </div>
     </form>
 </div>
 
 {% if podcast %}
-<div
-    style="margin-top: var(--sp-24); padding-top: var(--sp-16); border-top: 1px dashed var(--border-strong); text-align: right;">
-    <form action="/podcast/{{ podcast.id }}/delete" method="post" style="margin: 0;"
+<div class="danger-zone">
+    <form action="/podcast/{{ podcast.id }}/delete" method="post"
         onsubmit="return confirm('Confirm complete structural removal of this podcast config? (Physical media remains)')">
-        <button type="submit" class="btn btn-ghost"
-            style="color: var(--status-error-text); border-color: transparent;">Prune Config Node</button>
+        <button type="submit" class="btn btn-ghost btn-danger">Prune Config Node</button>
     </form>
 </div>
+{% else %}
+<script>
+    const titleInput = document.getElementById('title');
+    const idInput = document.getElementById('id');
+    const suggestion = () => titleInput.value.normalize('NFKC').toLowerCase()
+        .replace(/[^\p{L}\p{N}\p{M}]+/gu, '_').replace(/^_+|_+$/g, '');
+    let manualId = idInput.value !== '' && idInput.value !== suggestion();
+    const rejectedId = idInput.getAttribute('aria-invalid') ? idInput.value : null;
+
+    function syncId() {
+        if (!manualId) idInput.value = suggestion();
+        if (rejectedId !== null) {
+            const invalid = idInput.value === rejectedId;
+            document.getElementById('id-error').hidden = !invalid;
+            idInput.setAttribute('aria-invalid', String(invalid));
+        }
+    }
+    titleInput.addEventListener('input', syncId);
+    idInput.addEventListener('input', () => {
+        manualId = idInput.value !== '';
+        syncId();
+    });
+    syncId();
+</script>
 {% endif %}
 {% endblock %}
