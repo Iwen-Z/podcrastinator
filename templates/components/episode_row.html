@@ -47,7 +47,7 @@
             {% elif ep.can_upload %}
                 {% if not upload_site %}<a class="btn btn-primary" href="/podcast/{{ podcast.id }}/edit#website_id">Configure upload</a>
                 {% elif not upload_site.login_saved %}<a class="btn btn-primary" href="/settings/websites">Sign in</a>
-                {% else %}{{ action('upload', 'Retry upload' if stage == 'upload_failed' else 'Upload', 'Publish this episode on ' ~ upload_site.name ~ '?', true) }}{% endif %}
+                {% else %}{{ action('upload', 'Retry upload' if stage == 'upload_failed' else 'Upload', primary=true) }}{% endif %}
             {% endif %}
             {% if not ep.busy and (has_audio or ep.can_download or stage != 'uploaded') %}
             <details class="episode-more">
