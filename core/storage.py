@@ -17,6 +17,10 @@ CONFIG_FILE = DATA_DIR / "podcasts_config.json"
 _config_write_lock = Lock()
 
 
+class ChannelIdConflict(ValueError):
+    """The requested ID would reuse a channel or its media directory."""
+
+
 def _write_json_atomic(destination: Path, data: object) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temp_path = None
@@ -86,9 +90,21 @@ class StorageManager:
         return None
 
     @staticmethod
-    def save_podcast(podcast: PodcastConfig):
+    def _check_destination(podcasts: list[PodcastConfig], new_id: str, old_id: str | None):
+        # Keep the existing on-disk mapping, including on case-insensitive volumes.
+        key = StorageManager._sanitize_id(new_id).lower()
+        if not key or any(p.id != old_id and StorageManager._sanitize_id(p.id).lower() == key for p in podcasts):
+            raise ChannelIdConflict('This ID is already in use. Choose another.')
+        destination = StorageManager._get_podcast_dir(new_id)
+        if os.path.lexists(destination) and (old_id is None or destination != StorageManager._get_podcast_dir(old_id)):
+            raise ChannelIdConflict('This folder already contains channel data. Choose another ID.')
+
+    @staticmethod
+    def save_podcast(podcast: PodcastConfig, *, create_only: bool = False):
         with _config_write_lock:
             podcasts = StorageManager.load_all_podcasts()
+            existing = not create_only and any(p.id == podcast.id for p in podcasts)
+            StorageManager._check_destination(podcasts, podcast.id, podcast.id if existing else None)
             for i, p in enumerate(podcasts):
                 if p.id == podcast.id:
                     podcasts[i] = podcast
@@ -101,19 +117,21 @@ class StorageManager:
     def update_podcast(old_id: str, new_podcast: PodcastConfig):
         with _config_write_lock:
             podcasts = StorageManager.load_all_podcasts()
-            for i, p in enumerate(podcasts):
-                if p.id == old_id:
-                    podcasts[i] = new_podcast
-                    break
-
-            # 物理文件夹改名逻辑（如果ID变了，原资源也不能丢）
-            if old_id != new_podcast.id:
-                old_dir = StorageManager._get_podcast_dir(old_id)
-                new_dir = StorageManager._get_podcast_dir(new_podcast.id)
-                if old_dir.exists() and not new_dir.exists():
-                    old_dir.rename(new_dir)
-
-            _write_podcast_config(podcasts)
+            if not any(p.id == old_id for p in podcasts):
+                raise KeyError(old_id)
+            StorageManager._check_destination(podcasts, old_id, old_id)
+            StorageManager._check_destination(podcasts, new_podcast.id, old_id)
+            old_dir = StorageManager._get_podcast_dir(old_id)
+            new_dir = StorageManager._get_podcast_dir(new_podcast.id)
+            moved = old_dir != new_dir and old_dir.exists()
+            if moved:
+                old_dir.rename(new_dir)
+            try:
+                _write_podcast_config([new_podcast if p.id == old_id else p for p in podcasts])
+            except OSError:
+                if moved:
+                    new_dir.rename(old_dir)
+                raise
 
     @staticmethod
     def delete_podcast(podcast_id: str):

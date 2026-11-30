@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from core.models import PodcastConfig
-from core.storage import StorageManager
+from core.storage import ChannelIdConflict, StorageManager
 
 ROOT = 'https://www.radiofrance.fr'
 PATH = '/networks/radio-france'
@@ -113,9 +113,13 @@ async def import_show(request: Request, url: str = Form(...), expected_feed: str
     if existing:
         return RedirectResponse('/podcast/' + existing.id, status_code=303)
     slug = urlsplit(show.page).path.rsplit('/', 1)[1].replace('-', '_')[:75]
-    used = {p.id for p in channels}
-    channel_id = slug
-    while not channel_id or channel_id in used:
-        channel_id = f'rf_{uuid4().hex}'
-    StorageManager.save_podcast(PodcastConfig(id=channel_id, title=show.title, rss_url=show.feed, desc=show.description))
+    channel_id = slug or f'rf_{uuid4().hex}'
+    while True:
+        try:
+            StorageManager.save_podcast(PodcastConfig(
+                id=channel_id, title=show.title, rss_url=show.feed, desc=show.description,
+            ), create_only=True)
+            break
+        except ChannelIdConflict:
+            channel_id = f'rf_{uuid4().hex}'
     return RedirectResponse('/podcast/' + channel_id, status_code=303)

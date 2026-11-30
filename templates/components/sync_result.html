@@ -1,5 +1,7 @@
 {% include 'components/episode_list.html' %}
 {% include 'components/feed_pending.html' %}
 <div id="sync-status" role="status" hx-swap-oob="true">
-    <span class="badge badge-success">✅ Synced feed!</span>
+    {% if sync_error %}<span class="badge badge-error">{{ sync_error }}</span>
+    {% elif added %}<span class="badge badge-success">✅ Synced feed!</span>
+    {% else %}<span class="badge">No new episodes.</span>{% endif %}
 </div>

@@ -24,8 +24,15 @@ def sandbox(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def podcast():
-    channel = PodcastConfig(id='demo', title='Demo', rss_url=str(ROOT / 'tests/fixtures/feed.xml'))
+def podcast(monkeypatch):
+    from services import fetcher
+
+    url = 'https://example.invalid/feed.xml'
+    response = MagicMock(url=url, headers={'Content-Type': 'application/rss+xml'},
+                         content=(ROOT / 'tests/fixtures/feed.xml').read_bytes())
+    response.__enter__.return_value = response
+    monkeypatch.setattr(fetcher.requests, 'get', lambda *args, **kwargs: response)
+    channel = PodcastConfig(id='demo', title='Demo', rss_url=url)
     StorageManager.save_podcast(channel)
     return channel
 
@@ -127,7 +134,7 @@ def test_status_returns_requested_polling_row(podcast):
     assert response.status_code == 200
     fragment = BeautifulSoup(response.text, 'html.parser')
     row, = fragment.find_all(recursive=False)
-    assert row.name == 'tr' and row.get('hx-get') == url
+    assert row.name == 'tr' and row.get('hx-get') == '/api/podcast/demo/episodes/status?episode_id=active'
     title = row.select_one('.td-title strong')
     badge = row.select_one('.badge')
     assert title is not None and title.get_text(strip=True) == episode.title

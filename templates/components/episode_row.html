@@ -1,4 +1,5 @@
-{% set base = '/api/podcast/' ~ podcast.id ~ '/episodes/' ~ ep.id %}
+{% set base = '/api/podcast/' ~ podcast.id ~ '/episodes/' %}
+{% set query = '?' ~ ({'episode_id': ep.id} | urlencode) %}
 {% set stage = ep.stage %}
 {% set labels = {
     'not_downloaded': ('Remote', 'pending', 'Audio has not been downloaded'),
@@ -12,10 +13,10 @@
 } %}
 {% set label, color, hint = labels[stage] %}
 {% set has_audio = ep.download_status.value == 'downloaded' and ep.local_audio_file %}
-{% set poll = {'hx-get': base ~ '/status', 'hx-trigger': 'every 2s', 'hx-swap': 'outerHTML'} if ep.busy else {} %}
+{% set poll = {'hx-get': base ~ 'status' ~ query, 'hx-trigger': 'every 2s', 'hx-swap': 'outerHTML'} if ep.busy else {} %}
 {% macro action(path, text, confirmation='', primary=false) %}
 {% set confirm_attrs = {'hx-confirm': confirmation} if confirmation else {} %}
-<button class="btn {{ 'btn-primary' if primary else 'btn-ghost' }}" hx-post="{{ base }}/{{ path }}" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="this" {{ confirm_attrs | xmlattr }}>{{ text }}</button>
+<button class="btn {{ 'btn-primary' if primary else 'btn-ghost' }}" hx-post="{{ base }}{{ path }}{{ query }}" hx-target="closest tr" hx-swap="outerHTML" hx-disabled-elt="this" {{ confirm_attrs | xmlattr }}>{{ text }}</button>
 {% endmacro %}
 {% macro file_tool(path, text) %}
 <form hx-post="/api/episodes/{{ path }}" hx-target="next .file-result" hx-disabled-elt="find button">

@@ -52,7 +52,8 @@ def reveal_episode(request: Request, podcast_id: str = Form(...), episode_id: st
     return HTMLResponse(status_code=200)
 
 
-@router.post("/api/podcast/{podcast_id}/episodes/{episode_id}/download")
+@router.post("/api/podcast/{podcast_id}/episodes/download")
+@router.post("/api/podcast/{podcast_id}/episodes/{episode_id}/download", include_in_schema=False)
 async def trigger_download(podcast_id: str, episode_id: str, background_tasks: BackgroundTasks, request: Request):
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
     if not meta:
@@ -73,7 +74,8 @@ async def trigger_download(podcast_id: str, episode_id: str, background_tasks: B
         context={**upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta}
     )
 
-@router.post("/api/podcast/{podcast_id}/episodes/{episode_id}/upload")
+@router.post("/api/podcast/{podcast_id}/episodes/upload")
+@router.post("/api/podcast/{podcast_id}/episodes/{episode_id}/upload", include_in_schema=False)
 async def trigger_upload(podcast_id: str, episode_id: str, background_tasks: BackgroundTasks, request: Request):
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
     if not meta:
@@ -101,7 +103,8 @@ async def trigger_upload(podcast_id: str, episode_id: str, background_tasks: Bac
         context={**upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta}
     )
 
-@router.post("/api/podcast/{podcast_id}/episodes/{episode_id}/mark_uploaded")
+@router.post("/api/podcast/{podcast_id}/episodes/mark_uploaded")
+@router.post("/api/podcast/{podcast_id}/episodes/{episode_id}/mark_uploaded", include_in_schema=False)
 async def mark_uploaded(podcast_id: str, episode_id: str, request: Request):
     import datetime
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
@@ -121,7 +124,8 @@ async def mark_uploaded(podcast_id: str, episode_id: str, request: Request):
         context={**upload_context(StorageManager.get_podcast(podcast_id)), "ep": meta}
     )
 
-@router.post("/api/podcast/{podcast_id}/episodes/{episode_id}/confirm_unpublished")
+@router.post("/api/podcast/{podcast_id}/episodes/confirm_unpublished")
+@router.post("/api/podcast/{podcast_id}/episodes/{episode_id}/confirm_unpublished", include_in_schema=False)
 async def confirm_unpublished(podcast_id: str, episode_id: str, request: Request):
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
     if not meta:
@@ -138,9 +142,12 @@ async def confirm_unpublished(podcast_id: str, episode_id: str, request: Request
 
 
 # 被 HTMX 被动每隔几秒轮询使用的接口，一旦上面的 task 在幕后结束写了盘，这里扫到变化就会吐出最终的静态 html 按钮，并终止自己
-@router.get("/api/podcast/{podcast_id}/episodes/{episode_id}/status")
+@router.get("/api/podcast/{podcast_id}/episodes/status")
+@router.get("/api/podcast/{podcast_id}/episodes/{episode_id}/status", include_in_schema=False)
 async def episode_status(request: Request, podcast_id: str, episode_id: str):
     meta = StorageManager.load_episode_metadata(podcast_id, episode_id)
+    if not meta:
+        return HTMLResponse('Episode not found.', status_code=404)
     return templates.TemplateResponse(
         request=request,
         name="components/episode_row.html",

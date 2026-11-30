@@ -9,6 +9,7 @@ from core.storage import StorageManager
 from services.subtitles import fetch_subtitles, rss_subtitle_url
 from utils import clean_description, logger
 
+
 def parse_duration(raw: object) -> int | None:
     """RSS durations may be seconds, MM:SS or HH:MM:SS."""
     if not isinstance(raw, (str, int)):
@@ -35,17 +36,33 @@ def audio_entries(feed):
                 break
 
 
+class FeedSyncError(ValueError):
+    pass
+
+
+def fetch_feed(url: str):
+    try:
+        with requests.get(url, timeout=(5, 20)) as response:
+            response.raise_for_status()
+            feed = feedparser.parse(response.content, response_headers={
+                'content-location': response.url,
+                'content-type': response.headers.get('Content-Type', 'application/xml'),
+            })
+    except requests.RequestException:
+        raise FeedSyncError('Could not reach the RSS feed. Check the URL and retry.') from None
+    # Some publishers serve valid XML with a generic MIME type or a wrong charset.
+    recoverable = (feedparser.NonXMLContentType, feedparser.CharacterEncodingOverride)
+    if not feed.version or (feed.bozo and not isinstance(feed.bozo_exception, recoverable)):
+        raise FeedSyncError('Could not read a valid RSS feed. Check the feed and retry.')
+    return feed
+
+
 class PodcastFetcherService:
     @staticmethod
-    def sync_episodes(podcast: PodcastConfig) -> list[EpisodeMetadata]:
+    def sync_episodes(podcast: PodcastConfig, feed=None) -> list[EpisodeMetadata]:
         """静默向 DB 中批量同步全部未存储过的播客数据（但不真正下载媒体文件）"""
-        logger.info(f"Syncing RSS feed from: {podcast.rss_url}")
-        feed = feedparser.parse(podcast.rss_url)
-
-        if not feed.entries:
-            logger.error("No entries found in RSS feed.")
-            return []
-
+        if feed is None:
+            feed = fetch_feed(podcast.rss_url)
         new_episodes = []
         for episode_id, entry, audio_url in audio_entries(feed):
             duration = parse_duration(entry.get("itunes_duration"))
