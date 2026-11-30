@@ -29,20 +29,44 @@ Podcrastinator has evolved into a local Web Console built to track, manage, down
 
 ## 🚀 Setup & Running
 
-1. **Install Dependencies**
-   ```bash
-   pip install -r requirements.txt
-   playwright install chromium
-   ```
+Use Python 3.11.15 (tested) and run the following from the repository root. The console is for one local user and one server process; do not expose it to a network. No `.env`, upload account or browser installation is needed to sync and download.
 
-2. **Configure Platform Selectors**
-   Copy `.env.example` to `.env` and map the CSS selectors corresponding to the upload form of your target platform.
-
-3. **Start the Web Console**
+1. **Install dependencies and start the console**
    ```bash
+   python3.11 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt
    python app.py
    ```
-   Open `http://127.0.0.1:8000` in your browser. Add your first podcast channel, sync the latest feed, and hit "Download" or "Upload" to watch the magic happen!
+
+2. **Download your first episode**
+   Open `http://127.0.0.1:8000`, create a channel with an RSS link and a unique local ID, and leave the upload website blank. Open the channel, choose **Sync Feed**, then **Download** on a new episode. **Local** means the file is ready. If a suggested ID conflicts with an existing folder, choose a different ID; there is no need to move your media.
+
+3. **Optional: configure uploads**
+   With the same virtual environment active, run `python -m playwright install chromium` in a second terminal. For FrDic, see the [single-episode upload checklist](docs/frdic-upload.md).
+
+   After starting the console, open **Settings → Add website**. Enter the site's origin (for example `https://my.frdic.com`) and build an ordered workflow using CSS selectors from its upload form. Include an audio-file step and end with **Submit → Wait for success message**. Use a success selector that only becomes visible after a successful submission. Saving a workflow does not execute it.
+
+   In **Edit Config**, choose the website and enter the channel's exact upload page on that origin. Existing channels remain unbound until you choose a website; RSS sync and downloads do not require one. In **Settings → Websites**, click **Sign in** for that website. Complete login in the separate Chromium window, leave it open, then return to Settings and click **Save login**. Login state (cookies and local storage) is stored per site under `data/.auth/websites/`, outside Git; treat these files as credentials. **Saved** means a local copy exists, not that the session is still valid. Use **Sign in again** if it expires or **Clear login** to remove the local copy. Web uploads do not fall back to the legacy shared login.
+
+   After uploading, **Review** means the submission was not confirmed. Check the target website before marking it done or unlocking another upload.
+
+**Backup:** Stop the console and copy `data/` to a private location. Restore it with the console stopped. Do not share the backup: it can include private feed URLs and website login sessions.
+
+## Development checks
+
+Use Python 3.11.15 (the CI version). From the repository root:
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.lock
+python -m pytest -q tests
+```
+
+The `test` CI job runs the same pytest command. After dependency installation the suite runs offline: it uses a local RSS fixture, temporary storage and a simulated upload. No Chromium installation, website login or `.env` is needed for tests.
+
+`requirements-dev.in` includes the runtime requirements and test tools. To refresh the pinned development dependencies intentionally, run `uv pip compile --python-version 3.11.15 --universal --no-header --no-annotate --upgrade requirements-dev.in -o requirements-dev.lock` and rerun the suite.
 
 ## 📂 Data Structure
 Locally downloaded episodes are kept meticulously clean:

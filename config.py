@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
@@ -9,8 +10,8 @@ load_dotenv()
 class AppConfig(BaseModel):
     podcast_rss_url: str = os.getenv("PODCAST_RSS_URL", "")
     target_upload_url: str = os.getenv("TARGET_UPLOAD_URL", "")
-    playwright_headless: bool = os.getenv("PLAYWRIGHT_HEADLESS", "false").lower() == "true"
-    
+    playwright_headless: bool = os.getenv("PLAYWRIGHT_HEADLESS", "true").lower() == "true"
+
     # 路径配置
     storage_state_path: Path = Path(os.getenv("STORAGE_STATE_PATH", "data/.auth/state.json"))
     download_dir: Path = Path(os.getenv("DOWNLOAD_DIR", "data/downloads"))

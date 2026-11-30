@@ -25,10 +25,18 @@
     {% else %}
     <div class="empty-state">
         <p>No podcasts configured.</p>
-        <div style="margin-top: var(--sp-16);">
-            <a href="/new" class="btn btn-ghost">Create your first channel</a>
-        </div>
+        <a href="/new" class="btn btn-ghost">Create your first channel</a>
     </div>
     {% endfor %}
 </div>
+
+<section class="network-section" aria-labelledby="networks-heading">
+    <h2 id="networks-heading">Podcast Networks</h2>
+    <div class="dashboard-grid">
+        <a class="podcast-card" href="/networks/radio-france">
+            <h3>Radio France</h3>
+            <p>{{ radio_france_count }} in your library · Explore network →</p>
+        </a>
+    </div>
+</section>
 {% endblock %}
